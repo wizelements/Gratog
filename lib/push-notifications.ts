@@ -314,7 +314,8 @@ export const MARKET_LOCATIONS = [
     hours: 'Saturday 9am-1pm',
     geofenceRadius: 5, // miles
     notificationRadius: 10 // miles
-  },];
+  }
+];
 
 /**
  * Calculate distance between two coordinates (Haversine formula)
@@ -381,6 +382,7 @@ export async function sendLocationNotification(email: any, location: any) {
     address: market.address
   });
   
+  // Legacy `sent` means an enabled provider accepted the request, not delivery.
   const sent = Object.values(delivery).some(Boolean);
   return { sent, market: market.name, distance: market.distance, ...(sent ? {} : { reason: 'delivery_unavailable' }) };
 }
@@ -390,7 +392,8 @@ export async function sendLocationNotification(email: any, location: any) {
 // ============================================================================
 
 /**
- * Send notification via all enabled channels
+ * Send notification via all enabled channels.
+ * Channel booleans report provider acceptance, not final inbox/device delivery.
  */
 export async function sendNotification(email: any, type: any, data: any) {
   const prefs = await getNotificationPreferences(email);
@@ -442,7 +445,7 @@ async function sendEmailNotification(email: any, type: any, notification: any, d
     const subject = notification.title;
     const html = buildEmailTemplate(type, notification, data);
     
-    await sendEmail({
+    const result = await sendEmail({
       to: email,
       from: process.env.RESEND_FROM_EMAIL || 'noreply@tasteofgratitude.shop',
       subject,
@@ -451,7 +454,12 @@ async function sendEmailNotification(email: any, type: any, notification: any, d
       listUnsubscribeUrl: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://tasteofgratitude.shop'}/unsubscribe?email=${encodeURIComponent(email)}`
     });
     
-    return true;
+    // The shared helper resolves failed and mock sends instead of throwing.
+    // A real provider receipt proves acceptance only; delivery is asynchronous.
+    return result?.success === true
+      && result.provider === 'resend'
+      && typeof result.messageId === 'string'
+      && result.messageId.trim().length > 0;
   } catch (error) {
     logger.error('PushNotifications', 'Email notification failed', { error, email });
     return false;
@@ -496,7 +504,9 @@ async function logNotification(email: any, type: any, data: any, results: any) {
 // ============================================================================
 
 /**
- * Send notification to multiple customers
+ * Send notification to multiple customers.
+ * `sent` counts provider acceptance; `skipped` means no channel was accepted.
+ * Neither count establishes final delivery or authorizes automatic retries.
  */
 export async function sendBulkNotification(emails: any, type: any, data: any) {
   const results = { sent: 0, failed: 0, skipped: 0 };
