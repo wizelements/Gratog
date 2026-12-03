@@ -1,0 +1,34 @@
+{
+  "retrieved": "2026-12-02",
+  "source": "Live merchant product pages; Square-hosted original JPEGs fetched via authorized LG-V40-OpenClaw-Gateway",
+  "status": "merchant-source-verified; physical packaging geometry not certified",
+  "assets": [
+    {
+      "file": "kissed-by-gods-original.jpeg",
+      "sku": "kissed-by-gods",
+      "source": "https://items-images-production.s3.us-west-2.amazonaws.com/files/9a14e7c91d063bad34993075a155a9183fdb97d4/original.jpeg",
+      "sha256": "9edd4ac21bd6306e191650dd2ac6a0f5fa193f516c4bacbf6f5831283753c2e6",
+      "bytes": 538952,
+      "width": 2880,
+      "height": 2880,
+      "gitBlob": "fb2815cf4c0073d1733bf8090a2188af2e685af7",
+      "notes": "Yellow-green liquid; curved narrow neck and rounded shoulders; white rectangular label, black typography, vertical script brand mark; cap and bottom incompletely shown. Label lists agave as well; confirm current full ingredient list with owner."
+    },
+    {
+      "file": "supplemint-original.jpeg",
+      "sku": "supplemint",
+      "source": "https://items-images-production.s3.us-west-2.amazonaws.com/files/35fde6af80cb8ae7a5ca99e5647e02ae92354be9/original.jpeg",
+      "sha256": "a8272edc0c34efae59765c897db73cf4040393084d28981b33ae1a57b4778039",
+      "bytes": 824757,
+      "width": 2880,
+      "height": 2880,
+      "gitBlob": "0894a12546bd78dffbca17aa8c3f1f3b25f187aa",
+      "notes": "Golden-yellow liquid, rounded shoulders, narrow curved neck, visible white ribbed screw cap; bottom cropped. Do not assume same geometry or cap across SKUs."
+    }
+  ],
+  "requirements": [
+    "Obtain uncropped front, back, side, top and bottom views or supplier specification; measure actual packaging.",
+    "Preserve original label artwork and verify current ingredients/QR before publication.",
+    "Do not infer hidden geometry as certified or expose reference originals as runtime assets by default."
+  ]
+}
