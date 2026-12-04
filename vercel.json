@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "feature/ehla-storefront-recovery": false
+      "feature/ehla-storefront-recovery": false,
+      "revamp/production-completion": false
     }
   },
   "functions": {
