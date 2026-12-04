@@ -76,3 +76,58 @@ export function certifyCanonicalSquareVariation(args: {
     },
   };
 }
+
+/** Independently read back the Square Order *before* card capture. */
+export function verifyCanonicalSquareOrder(args: {
+  squareOrder: Record<string, any> | undefined;
+  canonicalLines: SquareCheckoutLine[];
+  referenceId: string;
+  locationId: string;
+  totalCents: number;
+  fulfillmentFeeCents: number;
+}): { valid: true } | { valid: false; code: string } {
+  const { squareOrder, canonicalLines, referenceId, locationId, totalCents, fulfillmentFeeCents } = args;
+  if (!squareOrder || !squareOrder.id ||
+      (squareOrder.reference_id ?? squareOrder.referenceId) !== referenceId ||
+      (squareOrder.location_id ?? squareOrder.locationId) !== locationId) {
+    return { valid: false, code: 'SQUARE_ORDER_IDENTITY_MISMATCH' };
+  }
+  const total = squareOrder.total_money?.amount ?? squareOrder.totalMoney?.amount;
+  if (!Number.isSafeInteger(total) || total !== totalCents) {
+    return { valid: false, code: 'SQUARE_ORDER_TOTAL_MISMATCH' };
+  }
+  const providerLines = squareOrder.line_items ?? squareOrder.lineItems;
+  if (!Array.isArray(providerLines)) return { valid: false, code: 'SQUARE_ORDER_LINES_MISSING' };
+  const expected = new Map<string, number>();
+  for (const line of canonicalLines) {
+    if (expected.has(line.catalogObjectId)) {
+      expected.set(line.catalogObjectId, expected.get(line.catalogObjectId)! + Number(line.quantity));
+    } else {
+      expected.set(line.catalogObjectId, Number(line.quantity));
+    }
+  }
+  let observedFee = 0;
+  for (const line of providerLines) {
+    const id = line.catalog_object_id ?? line.catalogObjectId;
+    if (typeof id === 'string' && id) {
+      if (!expected.has(id)) return { valid: false, code: 'SQUARE_ORDER_NONCANONICAL_LINE' };
+      const quantity = Number(line.quantity);
+      if (!Number.isSafeInteger(quantity) || quantity < 1) {
+        return { valid: false, code: 'SQUARE_ORDER_QUANTITY_INVALID' };
+      }
+      expected.set(id, expected.get(id)! - quantity);
+    } else {
+      const label = String(line.name || '').trim();
+      const amount = line.base_price_money?.amount ?? line.basePriceMoney?.amount;
+      if (!['Shipping', 'Delivery'].includes(label) ||
+          !Number.isSafeInteger(amount) || Number(line.quantity) !== 1) {
+        return { valid: false, code: 'SQUARE_ORDER_ADHOC_PRODUCT_FORBIDDEN' };
+      }
+      observedFee += amount;
+    }
+  }
+  if ([...expected.values()].some(q => q !== 0) || observedFee !== fulfillmentFeeCents) {
+    return { valid: false, code: 'SQUARE_ORDER_LINES_OR_FEES_MISMATCH' };
+  }
+  return { valid: true };
+}
