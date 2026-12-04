@@ -4,6 +4,12 @@
 
 **Decision:** NO-GO for enabling first-party live digital checkout from Square inventory until every release gate below has independent receipts. The branch is source-only and does not mutate the merchant catalog, inventory, customers, orders, Square payments, or production environment. Do not merge or promote based on passing unit tests alone.
 
+## Fresh live and physical-host evidence — December 4, 2026
+
+The public production GET-only audit ran at `2026-12-04T16:39:21.303Z` using `scripts/current-commerce-scope-audit.mjs --live` from the Surface Go: **14 PASS / 3 BLOCKED / 2 NOT_PROVEN / 3 NOT_TESTED**; `certified:false`. The website listed zero products currently checkout-ready. Square on-hand states were `negative_on_hand` for Calm Waters, SuppleMint, Kissed by Gods, APG, and Herbal Vibe; Gracious Roots and Passion Guava Pineapple were missing as approved Square feed items. Melon Rita's feed showed four units, but the last merchant physical recount is October 31; no new physical verification has occurred. No Square writes or sales-channel changes were performed.
+
+Actual Surface Go Node smoke test `node --experimental-strip-types --test tests/release/square-merchant-guard.node.mjs` passed **6/6** at source head `9458561408d3dbef45f1681accca83c4e67ac632`. This includes the exact selected-variation live count admission function, which separately requires a fresh Square REST `IN_STOCK` readback before order creation. This is still **not** an atomic hold and cannot alone certify last-unit concurrency.
+
 ## 1. Confirmed defects and source corrections
 
 | Risk | Before | Candidate behavior | Live evidence required |
