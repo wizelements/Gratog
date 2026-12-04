@@ -45,9 +45,9 @@ export function certifyCanonicalSquareVariation(args: {
     return { valid: false, code: 'SQUARE_VARIATION_NOT_ACTIVE' };
   }
   const parentId = obj.item_variation_data?.item_id;
-  if (!parent || !parentId || parent.id !== parentId || parent.is_deleted === true ||
-      !Array.isArray(parent.variations) ||
-      parent.variations.filter((v: any) => v.id === id).length !== 1) {
+  if (!parent || !parentId || parent.type !== 'ITEM' || parent.id !== parentId || parent.is_deleted === true ||
+      !Array.isArray(parent.item_data?.variations) ||
+      parent.item_data.variations.filter((v: any) => v.id === id).length !== 1) {
     return { valid: false, code: 'SQUARE_CANONICAL_PARENT_NOT_CONFIRMED' };
   }
   if (!locationId || !visibleAtLocation(obj, locationId) ||
@@ -70,7 +70,7 @@ export function certifyCanonicalSquareVariation(args: {
     valid: true,
     line: {
       catalogObjectId: id,
-      name: String(item.name || parent.name || 'Product').slice(0, 255),
+      name: String(item.name || parent.item_data?.name || 'Product').slice(0, 255),
       quantity: String(quantity),
       priceCents: expectedCents,
     },
