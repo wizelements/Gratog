@@ -50,6 +50,11 @@ export default function MerchantOrderRequestsPage(){
         body:JSON.stringify({requestId,status}),
       });
       const data=await response.json().catch(()=>({}));
+      if (response.status === 409 && data.code === 'REQUEST_CHANGED_REFRESH') {
+        await reload();
+        setError('This request changed while you were working. Review its current status before trying again.');
+        return;
+      }
       if(!response.ok||!data.success)throw new Error(data.code||'Update was not saved.');
       await reload();
     }catch(e){setError(e instanceof Error?e.message:'Unable to update.');}
@@ -79,7 +84,11 @@ export default function MerchantOrderRequestsPage(){
           </div>
           <p className="mt-2 text-sm">{row.customer?.name} · <a className="underline" href={`mailto:${row.customer?.email}`}>{row.customer?.email}</a>
           {row.customer?.phone?<> · {row.customer.phone}</>:null}</p>
-          <p className="mt-1 text-xs text-stone-600">Submitted {row.createdAt?new Date(row.createdAt).toLocaleString():'recently'} · email provider status: {row.customerContact?.email?.status||'unverified'}</p>
+          <p className="mt-1 text-xs text-stone-600">Submitted {row.createdAt?new Date(row.createdAt).toLocaleString():'recently'} · email: {
+            row.customerContact?.email?.deliveryVerified ? 'Delivery verified' :
+            row.customerContact?.email?.status === 'sent_to_provider' ? 'Accepted by provider' :
+            row.customerContact?.email?.status === 'unavailable' ? 'Needs follow-up' : 'Unverified'
+          }</p>
           <ul className="mt-4 space-y-1 border-t pt-3">
             {(row.items||[]).map(item=><li key={item.slug} className="flex justify-between gap-3 text-sm">
               <span>{item.quantity} × {item.name}</span><span>${((item.unitPriceCents*item.quantity)/100).toFixed(2)}</span>

@@ -210,10 +210,15 @@ export default function AdminDashboard() {
           </p>
         </div>
 
-        <Button onClick={loadDashboard} disabled={refreshing} variant="outline">
-          <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/admin/nonmarket-orders">Customer order requests</Link>
+          </Button>
+          <Button onClick={loadDashboard} disabled={refreshing} variant="outline">
+            <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {unavailableSources.length > 0 && (

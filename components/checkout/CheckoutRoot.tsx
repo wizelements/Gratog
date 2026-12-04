@@ -59,22 +59,19 @@ function CheckoutContent() {
     hydrateFromStorage();
     return unsubscribe;
   }, [hydrateFromStorage, updateCart]);
-  const showSideSummary = stage !== 'cart';
+  const canContinue = cart.length > 0 && !hasMarketExclusiveItems;
+  const currentStage = hasMarketExclusiveItems ? 'cart' : stage;
+  const showSideSummary = currentStage !== 'cart';
+
+  // A cart edit from another tab must invalidate the in-progress review.
+  useEffect(() => {
+    if (hasMarketExclusiveItems && stage !== 'cart') setStage('cart');
+  }, [hasMarketExclusiveItems, setStage, stage]);
 
   // Scroll to top when stage changes
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [stage]);
-
-  useEffect(() => {
-    if (hasMarketExclusiveItems && fulfillment.type !== 'pickup') {
-      clearValidation();
-      setFulfillment({
-        type: 'pickup',
-        pickup: fulfillment.pickup || { locationId: '', date: null },
-      });
-    }
-  }, [hasMarketExclusiveItems, fulfillment.type, fulfillment.pickup, clearValidation, setFulfillment]);
 
   useEffect(() => {
     if (!hydrated || hasTrackedStartRef.current) return;
@@ -181,10 +178,10 @@ function CheckoutContent() {
   };
 
   const handleNext = () => {
+    if (!canContinue) return;
     clearValidation();
     
     if (stage === 'cart') {
-      if (cart.length === 0) return;
       setStage('details');
     } else if (stage === 'details') {
       if (!validateContact() || !validateFulfillment()) return;
@@ -230,10 +227,10 @@ function CheckoutContent() {
     <div className="min-h-screen bg-[#fbfaf7] py-6 sm:py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <CheckoutProgress 
-          currentStage={stage} 
+          currentStage={currentStage}
           onStageClick={(clickedStage) => {
             const stageOrder = ['cart', 'details', 'review'];
-            const currentIdx = stageOrder.indexOf(stage);
+            const currentIdx = stageOrder.indexOf(currentStage);
             const clickedIdx = stageOrder.indexOf(clickedStage);
             if (clickedIdx < currentIdx) {
               clearValidation();
@@ -246,7 +243,7 @@ function CheckoutContent() {
           <div className={showSideSummary ? 'lg:col-span-2' : ''}>
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 sm:p-6">
               <AnimatePresence mode="wait">
-                {stage === 'cart' && (
+                {currentStage === 'cart' && (
                   <motion.div
                     key="cart-stage"
                     initial={{ opacity: 0, x: -20 }}
@@ -255,6 +252,14 @@ function CheckoutContent() {
                   >
                     <h1 className="text-2xl font-bold text-gray-900 mb-2">Review your cart</h1>
                     <p className="mb-6 text-base text-gray-600">Choose bottled products, then request local delivery, Browns Mill-area Monday pickup, or eligible Georgia shipping. No payment is taken on this website for regular orders. After our team confirms availability, we'll send a Square payment link.</p>
+                    {hasMarketExclusiveItems && (
+                      <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="status">
+                        <p>Some items in your cart are available only through Serenbe market preorders. Remove them to continue with a regular order request.</p>
+                        <Link href="/weekly-menu" className="mt-2 inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+                          Browse Serenbe market preorders
+                        </Link>
+                      </div>
+                    )}
                     <CartSummary
                       cart={cart}
                       totals={totals}
@@ -281,7 +286,7 @@ function CheckoutContent() {
                   </motion.div>
                 )}
 
-                {stage === 'details' && (
+                {currentStage === 'details' && (
                   <motion.div
                     key="details-stage"
                     initial={{ opacity: 0, x: -20 }}
@@ -303,7 +308,6 @@ function CheckoutContent() {
                       </p>
                       <FulfillmentTabs
                         selected={fulfillment.type}
-                        hasMarketExclusiveItems={hasMarketExclusiveItems}
                         onChange={(type) => {
                           // FIX P1-4: Clear ALL validation when switching fulfillment types
                           // Prevents stale validation errors from previous fulfillment type
@@ -346,7 +350,7 @@ function CheckoutContent() {
                   </motion.div>
                 )}
 
-                {stage === 'review' && (
+                {currentStage === 'review' && (
                   <motion.div
                     key="review-stage"
                     initial={{ opacity: 0, x: -20 }}
@@ -364,12 +368,12 @@ function CheckoutContent() {
                 )}
               </AnimatePresence>
 
-              {stage !== 'review' && (
+              {currentStage !== 'review' && (
                 <div className="flex justify-between gap-3 mt-8 pt-6 border-t">
                   <Button
                     variant="outline"
                     onClick={handleBack}
-                    disabled={stage === 'cart'}
+                    disabled={currentStage === 'cart'}
                     className="min-h-12 flex items-center gap-2"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -378,10 +382,10 @@ function CheckoutContent() {
 
                   <Button
                     onClick={handleNext}
-                    disabled={cart.length === 0}
+                    disabled={!canContinue}
                     className="min-h-12 bg-emerald-700 hover:bg-emerald-800 flex items-center gap-2"
                   >
-                    {stage === 'cart' ? 'Continue to Details' : 'Continue to Review'}
+                    {currentStage === 'cart' ? 'Continue to Details' : 'Continue to Review'}
                     <ArrowRight className="w-4 h-4" />
                   </Button>
                 </div>
