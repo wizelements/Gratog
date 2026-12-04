@@ -1,3 +1,4 @@
+import { getMerchantProductPhoto } from '@/lib/product-assets';
 import { isLikelyImageReference, isPlaceholderLikeImage } from '@/lib/storefront-integrity';
 
 export type ProductVisualMode = 'photo' | 'flavor-art';
@@ -19,6 +20,7 @@ export interface ProductVisualProfile {
 }
 
 type ProductLike = {
+  slug?: string;
   name?: unknown;
   category?: unknown;
   image?: unknown;
@@ -131,11 +133,11 @@ function collectImageCandidates(product: ProductLike): string[] {
 
 export function getTrustedProductImages(product: ProductLike): string[] {
   const explicitStatus = clean(product.imageStatus).toLowerCase();
-  if (explicitStatus === 'missing') return [];
-
-  return collectImageCandidates(product).filter(
+  const merchantPhoto = getMerchantProductPhoto(product.slug);
+  const upstreamPhotos = explicitStatus === 'missing' ? [] : collectImageCandidates(product).filter(
     (source) => isLikelyImageReference(source) && !isPlaceholderLikeImage(source)
   );
+  return merchantPhoto ? [...new Set([merchantPhoto, ...upstreamPhotos])] : upstreamPhotos;
 }
 
 function ingredientNames(product: ProductLike): string[] {
@@ -198,7 +200,7 @@ export function resolveProductVisual(product: ProductLike): ProductVisualProfile
   const explicitStatus = clean(product.imageStatus).toLowerCase();
   const candidate = getTrustedProductImages(product)[0];
 
-  const photoAllowed = Boolean(candidate) && explicitStatus !== 'missing';
+  const photoAllowed = Boolean(candidate);
   if (photoAllowed) {
     return {
       mode: 'photo',
@@ -209,7 +211,7 @@ export function resolveProductVisual(product: ProductLike): ProductVisualProfile
       eyebrow: category || 'Small batch',
       ingredients: ingredients.slice(0, 3),
       ...palette,
-      confidence: explicitStatus === 'verified' ? 'verified' : 'derived',
+      confidence: explicitStatus === 'verified' || candidate === getMerchantProductPhoto(product.slug) ? 'verified' : 'derived',
     };
   }
 

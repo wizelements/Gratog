@@ -44,7 +44,7 @@ function availabilityLabel(product) {
   if (product.soldOut || product.inventoryStatus === 'sold_out') return 'Sold out';
   if (product.inventoryStatus === 'limited' || product.weeklyStatus === 'limited') return 'Small batch';
   if (product.preorderOnly || product.isPreorder) return 'Reserve for pickup';
-  return 'Available this week';
+  return 'On the weekly menu';
 }
 
 function ProductMarketCard({ product, commerceProduct = null, priority = false }) {
@@ -205,12 +205,11 @@ export default function HomePageClient({
             <p className="mx-auto mt-3 max-w-2xl text-stone-600">Choose your favorites, tell us how you’d like to receive them, and we’ll confirm the details before you pay.</p>
           </div>
           <div className="grid gap-4 md:grid-cols-4">
-            {ORDERING_STEPS.map(({ icon: Icon, title, text }, index) => (
+            {ORDERING_STEPS.map(({ icon: Icon, title, text }) => (
               <div key={title} className="rounded-[1.5rem] border border-stone-200 bg-[#fbfaf5] p-5">
                 <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-emerald-700 text-white">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">Step {index + 1}</p>
                 <h3 className="mt-2 text-lg font-semibold">{title}</h3>
                 <p className="mt-2 text-sm leading-6 text-stone-600">{text}</p>
               </div>

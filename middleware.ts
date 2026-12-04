@@ -8,6 +8,10 @@ const PUBLIC_ADMIN_ROUTES = ['/admin/login', '/admin/forgot-password', '/admin/r
 const PUBLIC_ADMIN_API_ROUTES = [
   '/api/admin/auth/login', '/api/admin/auth/logout', '/api/admin/auth/reset-password',
 ];
+const STOREFRONT_PREVIEW_API = new Set([
+  '/api/health', '/api/products', '/api/storefront/square-catalog',
+]);
+
 const isPublic = (path: string) => [...PUBLIC_ADMIN_ROUTES, ...PUBLIC_ADMIN_API_ROUTES]
   .some(entry => path === entry || path.startsWith(entry + '/'));
 
@@ -24,6 +28,11 @@ function deny(request: NextRequest): NextResponse {
 // A signed but revoked JWT, missing database, or inaccessible Turso fails closed.
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  if (process.env.VERCEL_ENV === 'preview' && process.env.STOREFRONT_READ_ONLY === '1'
+      && path.startsWith('/api/')
+      && (!['GET', 'HEAD'].includes(request.method) || !STOREFRONT_PREVIEW_API.has(path))) {
+    return NextResponse.json({ success: false, code: 'STOREFRONT_PREVIEW_READ_ONLY' }, { status: 403 });
+  }
   if (!path.startsWith('/admin') && !path.startsWith('/api/admin')) return NextResponse.next();
   if (isPublic(path)) return NextResponse.next();
 
@@ -49,4 +58,4 @@ export async function middleware(request: NextRequest) {
     return deny(request);
   }
 }
-export const config = { matcher: ['/admin/:path*', '/api/admin/:path*'] };
+export const config = { matcher: ['/admin/:path*', '/api/:path*'] };

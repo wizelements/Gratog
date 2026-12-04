@@ -40,11 +40,12 @@ export const PATCH=withAdminMiddleware(async(request)=>{
       return fail('PAYMENT_STATE_NOT_EDITABLE',409);
     if(previous.status==='declined'&&status!=='declined')
       return fail('DECLINED_REQUEST_IS_FINAL',409);
-    await db.collection('nonmarket_order_requests').updateOne({
-      _id:id,paymentStatus:'not_charged',capacityReserved:false,
+    const result = await db.collection('nonmarket_order_requests').updateOne({
+      _id:id,status:previous.status,paymentStatus:'not_charged',capacityReserved:false,
     },{
       $set:{status,lastMerchantActionAt:new Date(),lastMerchantActor:request.admin.email},
     });
+    if (result.matchedCount !== 1) return fail('REQUEST_CHANGED_REFRESH',409);
     return NextResponse.json({success:true,requestId:id,status,paymentStatus:'not_charged'}, {headers});
   }catch{return fail('REQUEST_UPDATE_UNAVAILABLE',503);}
 },{permission:PERMISSIONS.ORDERS_UPDATE_STATUS,resource:'nonmarket_order_requests',action:'update'});

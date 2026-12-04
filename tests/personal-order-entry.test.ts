@@ -24,7 +24,8 @@ describe('personal ordering vs market preorder clarity', () => {
     const checkout = source('components/checkout/CheckoutRoot.tsx');
     expect(nav).toContain("label: 'Order for Yourself'");
     expect(nav).toContain("label: 'Market Preorders'");
-    expect(tabs).toContain('Your cart includes items available for market pickup only.');
+    expect(tabs).toContain("label: 'Scheduled pickup'");
+    expect(checkout).toContain('Browse Serenbe market preorders');
     expect(form).toContain('Request a Monday 12–5 PM pickup in the Browns Mill area.');
     expect(form).toContain('The exact location and time will be confirmed by our team before you pay.');
     expect(form).toContain('Market preorder pickup is a separate process');

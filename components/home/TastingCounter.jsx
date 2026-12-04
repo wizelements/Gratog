@@ -4,18 +4,19 @@ import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ZoomIn, ZoomOut } from 'lucide-react';
+import { getMerchantProductPhoto } from '@/lib/product-assets';
 
 // Square originals verified against the merchant-reference manifest at 8ec0a5f.
 const drinks = [
-  { name: 'Kissed by Gods', slug: 'kissed-by-gods', image: 'https://items-images-production.s3.us-west-2.amazonaws.com/files/9a14e7c91d063bad34993075a155a9183fdb97d4/original.jpeg' },
-  { name: 'SuppleMint', slug: 'supplemint', image: 'https://items-images-production.s3.us-west-2.amazonaws.com/files/35fde6af80cb8ae7a5ca99e5647e02ae92354be9/original.jpeg' },
+  { name: 'Kissed by Gods', slug: 'kissed-by-gods' },
+  { name: 'SuppleMint', slug: 'supplemint' },
 ];
 
 export default function TastingCounter() {
   const [selected, setSelected] = useState(drinks[0]);
   const [closeUp, setCloseUp] = useState(false);
-  const [failedImage, setFailedImage] = useState(null);
-  const hasPhoto = failedImage !== selected.slug;
+  const [failedPhotos, setFailedPhotos] = useState([]);
+  const hasPhoto = !failedPhotos.includes(selected.slug);
 
   return (
     <section aria-label="Tasting counter" className="rounded-[1.75rem] bg-[#f4f1e6] p-3 text-[#152e24] shadow-xl shadow-black/20 sm:p-4">
@@ -23,13 +24,13 @@ export default function TastingCounter() {
         {hasPhoto ? (
           <Image
             key={selected.slug}
-            src={selected.image}
+            src={getMerchantProductPhoto(selected.slug)}
             alt={`${selected.name} bottle in its merchant photograph`}
             fill
             priority={selected === drinks[0]}
             sizes="(max-width: 640px) 92vw, (max-width: 1024px) 75vw, 42vw"
             className={`object-contain motion-safe:transition-transform motion-safe:duration-500 ${closeUp ? 'scale-125' : ''}`}
-            onError={() => setFailedImage(selected.slug)}
+            onError={() => setFailedPhotos((previous) => [...previous, selected.slug])}
           />
         ) : (
           <p role="status" className="grid h-full place-content-center p-6 text-center">

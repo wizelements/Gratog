@@ -46,6 +46,8 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
 
   const isMarketPickup = fulfillment.type === 'pickup' &&
     fulfillment.pickup?.locationId !== 'browns-mill';
+  const hasUnidentifiedItem = cart.some((line) => !String(line.slug || '').trim());
+  const canSubmit = ack && !isMarketPickup && !hasUnidentifiedItem && items.length > 0;
   const detail = fulfillment.type === 'pickup'
     ? `Browns Mill area · ${fulfillment.pickup?.date?.toLocaleDateString('en-US') || 'Date not set'} · Mondays 12–5 (subject to confirmation)`
     : fulfillment.type === 'delivery'
@@ -53,12 +55,11 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
     : `Georgia shipping review · ${fulfillment.shipping?.address?.city || ''}, GA`;
 
   async function submit() {
-    if (!ack || inFlight.current || result) return;
+    if (!canSubmit || inFlight.current || result) return;
     inFlight.current = true; setBusy(true); setError('');
     const requestId = attemptId.current || crypto.randomUUID();
     attemptId.current = requestId;
     try {
-      if (items.length === 0) throw new Error('Your cart has no approved product identifiers. Review your cart.');
       const response = await fetch('/api/order-requests',{
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
@@ -154,7 +155,7 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
       {isMarketPickup ? (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
           Farmers market pickup uses our separate market preorder flow.
-          {' '}<Link href="/preorder" className="font-semibold underline">Continue to market preorders</Link>.
+          {' '}<Link href="/weekly-menu" className="font-semibold underline">Continue to market preorders</Link>.
         </div>
       ) : (
         <label className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
@@ -165,8 +166,13 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
           Final availability, schedule, fees and payment require merchant approval.</span>
         </label>
       )}
+      {hasUnidentifiedItem && (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          An item in your cart needs to be added again from the current catalog before you can send the request.
+        </p>
+      )}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-      <Button type="button" onClick={submit} disabled={!ack || isMarketPickup || busy || items.length===0}
+      <Button type="button" onClick={submit} disabled={!canSubmit || busy}
         className="h-14 w-full bg-emerald-800 text-base font-semibold">
         {busy ? 'Saving your request…':'Submit order request — no payment'}
       </Button>
