@@ -352,6 +352,18 @@ export async function getOrder(orderId: string): Promise<SquareResponse<{ order:
   return squareRequest(`/v2/orders/${orderId}`);
 }
 
+/** Read-only provider verification of the precise Square variation. */
+export async function getCatalogObject(objectId: string): Promise<SquareResponse<{ object: Record<string, any> }>> {
+  if (!/^[A-Z0-9]{20,}$/i.test(objectId)) {
+    return {
+      success: false,
+      errors: [{ category: 'INVALID_REQUEST_ERROR', code: 'INVALID_CATALOG_OBJECT_ID',
+        detail: 'A canonical Square variation ID is required' }],
+    };
+  }
+  return squareRequest(`/v2/catalog/object/${encodeURIComponent(objectId)}`);
+}
+
 /**
  * Square's hosted checkout expects an E.164 buyer phone number.
  * The UI accepts local US numbers; malformed optional prefills are omitted
