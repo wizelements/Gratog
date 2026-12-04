@@ -6,7 +6,8 @@ import { RequestContext } from '@/lib/request-context';
 import { NextRequest, NextResponse } from 'next/server';
 import { createPayment, getPayment as getSquarePayment, findOrCreateCustomer, createOrder as createSquareOrder, getOrder as getSquareOrder, getCatalogObject, getSquareConfig } from '@/lib/square-api';
 import type { OrderFulfillment, OrderLineItem } from '@/lib/square-api';
-import { canonicalVariationId, certifyCanonicalSquareVariation, verifyCanonicalSquareOrder } from '@/lib/square/canonical-variation';
+import { canonicalVariationId, certifyCanonicalSquareVariation, verifyCanonicalSquareOrder, validateVariationStockForCheckout } from '@/lib/square/canonical-variation';
+import { readSquareLiveInventory } from '@/lib/square-live-inventory';
 import type { SquareCheckoutLine } from '@/lib/square/canonical-variation';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { randomUUID } from 'crypto';
@@ -756,6 +757,32 @@ export async function POST(request: NextRequest) {
       return json({
         success: false, code: squareCatalogAdmissionFailure,
         error: 'The current batch needs a Square catalog check before payment. Please contact us to reserve it.',
+      }, 409);
+    }
+
+    // A product-wide cached count can conceal an empty selected variation.
+    // Read the provider's current IN_STOCK quantity for the exact variations
+    // and configured location immediately before any external order/payment.
+    // This is required but NOT a substitute for an atomic checkout hold.
+    let squareStockAdmissionFailure: string | null = null;
+    try {
+      const liveCounts = await readSquareLiveInventory(
+        canonicalSquareLines.map(line => line.catalogObjectId),
+      );
+      const liveAdmission = validateVariationStockForCheckout(canonicalSquareLines, liveCounts);
+      if (!liveAdmission.valid) squareStockAdmissionFailure = liveAdmission.code;
+    } catch {
+      squareStockAdmissionFailure = 'SQUARE_INVENTORY_READBACK_UNAVAILABLE';
+    }
+    if (squareStockAdmissionFailure) {
+      await db.collection('orders').updateOne(
+        { id: orderId, status: 'payment_processing', paymentStatus: 'processing' },
+        { $set: { status: 'pending', paymentStatus: 'pending',
+          paymentError: squareStockAdmissionFailure, updatedAt: new Date().toISOString() } }
+      );
+      return json({
+        success: false, code: squareStockAdmissionFailure,
+        error: 'This variation has not been confirmed as available for checkout. Please contact us about the next batch.',
       }, 409);
     }
 
