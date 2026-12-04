@@ -2,13 +2,38 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 
+// The regular Serenbe market is scheduled in Georgia local time, not the
+// timezone of the server rendering the calendar file.
+const serenbeClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+
+function serenbeLocalInstant(date, time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  const desired = date + 'T' + time;
+  const wallMs = Date.parse(desired + ':00Z');
+  if (!Number.isFinite(wallMs) || new Date(wallMs).toISOString().slice(0, 16) !== desired) return null;
+
+  let candidate = wallMs;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const parts = Object.fromEntries(serenbeClock.formatToParts(new Date(candidate)).map(({ type, value }) => [type, value]));
+    const shown = parts.year.padStart(4, '0') + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute;
+    if (shown === desired) return new Date(candidate);
+    candidate += wallMs - Date.parse(shown + ':00Z');
+  }
+  return null;
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
     const market = searchParams.get('market');
     const date = searchParams.get('date');
+    const isSerenbe = ['serenbe', 'serenbe_market', 'serenbe farmers market'].includes(market?.trim().toLowerCase());
     const startTime = searchParams.get('startTime') || '09:00';
-    const endTime = searchParams.get('endTime') || '13:00';
+    const endTime = searchParams.get('endTime') || (isSerenbe ? '12:00' : '13:00');
     
     if (!market || !date) {
       return NextResponse.json(
@@ -41,14 +66,17 @@ export async function GET(request) {
       }
     };
     
-    const location = marketLocations[market] || {
+    const location = (isSerenbe ? marketLocations.serenbe : marketLocations[market]) || {
       address: `${market} Market`,
       description: `Visit Taste of Gratitude at ${market}`
     };
     
     // Create ICS format
-    const startDateTime = new Date(`${date}T${startTime}:00`);
-    const endDateTime = new Date(`${date}T${endTime}:00`);
+    const startDateTime = isSerenbe ? serenbeLocalInstant(date, startTime) : new Date(`${date}T${startTime}:00`);
+    const endDateTime = isSerenbe ? serenbeLocalInstant(date, endTime) : new Date(`${date}T${endTime}:00`);
+    if (isSerenbe && (!startDateTime || !endDateTime || endDateTime <= startDateTime)) {
+      return NextResponse.json({ error: 'Invalid Serenbe pickup date or time range' }, { status: 400 });
+    }
     
     // Format for ICS (YYYYMMDDTHHMMSS)
     const formatICSDate = (date) => {
