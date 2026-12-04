@@ -8,6 +8,7 @@ import { getSquareWebhookSignatureKey } from '@/lib/square';
 import { sendOrderConfirmationEmail } from '@/lib/resend-email';
 import { claimAndNotifyStaffOrder } from '@/lib/staff-notifications';
 import { syncSingleCatalogItem } from '@/lib/square/syncSingleItem';
+import { parseSquareInventoryCountEvent } from '@/lib/square/inventory-count-event';
 import { revalidatePath } from 'next/cache';
 import * as Sentry from '@sentry/nextjs';
 
@@ -522,7 +523,7 @@ export async function POST(request: NextRequest) {
           break;
           
         case 'inventory.count.updated':
-          await handleInventoryUpdate(db, eventData.object);
+          processingResult = await handleInventoryUpdate(db, eventData.object);
           break;
           
         case 'catalog.version.updated':
@@ -896,151 +897,99 @@ async function handleOrderEvent(db: any, squareOrder: any, eventType: string): P
 // INVENTORY & CATALOG HANDLERS
 // ============================================================================
 
-async function reconcileStorefrontStock(db: any, variationId: string) {
-  const product = await db.collection('square_catalog_items').findOne({
-    'variations.id': variationId
-  });
-
-  if (!product) return null;
-
-  const variationIds = (product.variations || [])
-    .map((v: any) => v.id)
-    .filter(Boolean);
-
-  const inventoryDocs = await db.collection('square_inventory')
-    .find({
-      catalogObjectId: { $in: variationIds },
-      state: 'IN_STOCK',
-    })
-    .toArray();
-
-  const currentStock = inventoryDocs.reduce(
-    (sum: number, doc: any) => sum + Number(doc.quantity || 0),
-    0
-  );
-
-  const inStock = currentStock > 0;
+/**
+ * A signed Square notification is a change notice, not a verified inventory
+ * readback or a merchant physical count. Invalidate checkout admission for
+ * exactly one mapped catalog item; leave historical debits intact. The
+ * separately authorized Square REST inventory reconciliation must publish
+ * fresh stock before checkout can resume.
+ */
+async function invalidateStorefrontStock(db: any, variationId: string, locationId: string, calculatedAt: string) {
+  const products = await db.collection('square_catalog_items')
+    .find({ 'variations.id': variationId }).limit(2).toArray();
+  if (products.length !== 1) {
+    logger.warn('Webhook', 'Square variation has missing or ambiguous catalog mapping; stock remains unverified', {
+      variationId, matchingCatalogItems: products.length,
+    });
+    return null;
+  }
+  const product = products[0];
+  const slug = String(product.name || '').toLowerCase().trim()
+    .replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
   const now = new Date();
+  const existing = await db.collection('inventory').findOne({ productId: product.id });
+  // An older webhook retry must not invalidate a more recent REST readback.
+  const verifiedAt = Date.parse(String(existing?.stockVerifiedAt || ''));
+  const changedAt = Date.parse(calculatedAt);
+  if (Number.isFinite(verifiedAt) && verifiedAt >= changedAt &&
+      existing?.stockSource === 'square_inventory_rest') {
+    return { productName: product.name, productSlug: slug, invalidated: false };
+  }
 
-  const slug = product.name
-    ?.toLowerCase()
-    .trim()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9-]/g, '');
-
-  // Update the inventory collection (source of truth for frontend)
+  // No currentStock or stockVerifiedAt fabrication: source checkout admission
+  // must become false until a true Square REST + merchant reconciliation.
   await db.collection('inventory').updateOne(
     { productId: product.id },
-    {
-      $set: {
-        productName: product.name,
-        productSlug: slug || null,
-        squareId: product.id,
-        variationIds,
-        currentStock,
-        isActive: true,
-        updatedAt: now,
-        lastCatalogSyncAt: now,
-      },
-      $setOnInsert: {
-        productId: product.id,
-        createdAt: now,
-        source: 'square_webhook',
-        lowStockThreshold: 5,
-        stockHistory: [],
-        lastRestocked: now,
-      },
-    },
-    { upsert: true }
+    { $set: {
+      stockSource: 'square_inventory_webhook_unverified',
+      stockVerifiedAt: null,
+      squareInventoryChangeAt: calculatedAt,
+      squareInventoryLocationId: locationId,
+      updatedAt: now,
+    } }
   );
-
-  // Update unified_products (denormalized flag)
   await db.collection('unified_products').updateOne(
     { id: product.id },
-    {
-      $set: {
-        inStock,
-        updatedAt: now,
-      }
-    }
+    { $set: { inStock: false, checkoutReady: false, inventoryVerified: false, updatedAt: now } }
   );
-
-  // Update square_catalog_items top-level
   await db.collection('square_catalog_items').updateOne(
     { id: product.id },
-    {
-      $set: {
-        inventoryCount: currentStock,
-        inStock,
-        lastInventoryUpdate: now,
-      }
-    }
+    { $set: { inStock: false, inventoryVerified: false, lastInventoryUpdate: now } }
   );
 
-  return { productId: product.id, productName: product.name, productSlug: slug, currentStock, inStock };
+  if (slug) revalidatePath(`/product/${slug}`);
+  return { productName: product.name, productSlug: slug, invalidated: true };
 }
 
-async function handleInventoryUpdate(db: any, inventoryChange: any) {
-  logger.debug('Webhook', 'Processing inventory update', {
-    variationId: inventoryChange.catalog_object_id,
-    quantity: inventoryChange.quantity
-  });
-  
-  await db.collection('square_inventory').replaceOne(
-    {
-      catalogObjectId: inventoryChange.catalog_object_id,
-      locationId: inventoryChange.location_id,
-      state: inventoryChange.state
-    },
-    {
-      catalogObjectId: inventoryChange.catalog_object_id,
-      locationId: inventoryChange.location_id,
-      quantity: parseInt(inventoryChange.quantity || '0'),
-      state: inventoryChange.state,
-      updatedAt: new Date(),
-      lastWebhookUpdate: new Date()
-    },
-    { upsert: true }
-  );
-  
-  // Update catalog item inventory count
-  await db.collection('square_catalog_items').updateOne(
-    { 'variations.id': inventoryChange.catalog_object_id },
-    {
-      $set: {
-        'variations.$.inventoryCount': parseInt(inventoryChange.quantity || '0'),
-        'variations.$.lastInventoryUpdate': new Date()
-      }
-    }
-  );
+/** Square sends data.object.inventory_counts[] (often MANY changes per event). */
+async function handleInventoryUpdate(db: any, inventoryNotice: unknown) {
+  const changes = parseSquareInventoryCountEvent(inventoryNotice);
+  const locationId = String(process.env.SQUARE_LOCATION_ID || '').trim();
+  if (!locationId) throw new Error('SQUARE_LOCATION_ID_REQUIRED_FOR_WEBHOOK_RECONCILIATION');
 
-  // Reconcile storefront stock from aggregated inventory
-  try {
-    const result = await reconcileStorefrontStock(db, inventoryChange.catalog_object_id);
-    if (result) {
-      logger.info('Webhook', `📦 Storefront stock reconciled: ${result.productName} → ${result.currentStock} (inStock: ${result.inStock})`);
-      
-      // Also revalidate the specific product page
-      if (result.productSlug) {
-        revalidatePath(`/product/${result.productSlug}`);
-      }
+  let observed = 0;
+  let invalidated = 0;
+  for (const row of changes) {
+    if (row.locationId !== locationId) continue; // Never blend stock across locations.
+    const at = new Date(row.calculatedAt);
+    // Retain a non-authoritative immutable observation keyed by variation,
+    // location, state and provider timestamp. A replay cannot double-debit.
+    await db.collection('square_inventory_webhook_observations').updateOne(
+      {
+        catalogObjectId: row.variationId,
+        locationId: row.locationId,
+        state: row.state,
+        calculatedAt: row.calculatedAt,
+      },
+      { $setOnInsert: { quantity: row.quantity, receivedAt: new Date() } },
+      { upsert: true }
+    );
+    observed++;
+    // All inventory-state changes can affect sellability. Never turn
+    // an event count into currentStock or a fresh verifiedAt.
+    if (Number.isFinite(at.getTime())) {
+      const result = await invalidateStorefrontStock(db, row.variationId, row.locationId, row.calculatedAt);
+      if (result?.invalidated) invalidated++;
     }
-  } catch (reconcileError: any) {
-    logger.warn('Webhook', 'Storefront stock reconciliation failed (non-critical)', {
-      error: reconcileError.message,
-      variationId: inventoryChange.catalog_object_id
-    });
   }
-
-  // Revalidate storefront so inventory changes reflect instantly
-  try {
+  if (observed > 0) {
     revalidatePath('/catalog');
     revalidatePath('/');
-  } catch (revalError: any) {
-    logger.warn('Webhook', 'Inventory revalidation failed (non-critical)', {
-      error: revalError.message
-    });
   }
+  logger.info('Webhook', 'Square inventory changes observed; checkout remains gated pending readback', {
+    changesReceived: changes.length, matchingLocation: observed, invalidated,
+  });
+  return { success: true, message: `Inventory observed ${observed}, invalidated ${invalidated}; readback required` };
 }
 
 async function handleCatalogUpdate(db: any, catalogObject: any) {

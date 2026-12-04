@@ -4,8 +4,11 @@ import { approvedUnitPriceCents, findApprovedOrderPriceMismatch } from '@/lib/me
 import { logger } from '@/lib/logger';
 import { RequestContext } from '@/lib/request-context';
 import { NextRequest, NextResponse } from 'next/server';
-import { createPayment, getPayment as getSquarePayment, findOrCreateCustomer, createOrder as createSquareOrder, getSquareConfig } from '@/lib/square-api';
-import type { OrderFulfillment } from '@/lib/square-api';
+import { createPayment, getPayment as getSquarePayment, findOrCreateCustomer, createOrder as createSquareOrder, getOrder as getSquareOrder, getCatalogObject, getSquareConfig } from '@/lib/square-api';
+import type { OrderFulfillment, OrderLineItem } from '@/lib/square-api';
+import { canonicalVariationId, certifyCanonicalSquareVariation, verifyCanonicalSquareOrder, validateVariationStockForCheckout } from '@/lib/square/canonical-variation';
+import { readSquareLiveInventory } from '@/lib/square-live-inventory';
+import type { SquareCheckoutLine } from '@/lib/square/canonical-variation';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { randomUUID } from 'crypto';
 import * as Sentry from '@sentry/nextjs';
@@ -684,6 +687,105 @@ export async function POST(request: NextRequest) {
       }, 409);
     }
     
+    // Square catalog admission is distinct from a curated website price.
+    // Every stored product line must resolve to ONE active, location-present
+    // Square variation with the exact currently approved unit price.
+    // Never replace a missing catalog line with an ad-hoc product.
+    const canonicalSquareLines: SquareCheckoutLine[] = [];
+    const squareLocationId = String(process.env.SQUARE_LOCATION_ID || '').trim();
+    let squareCatalogAdmissionFailure: string | null = !squareLocationId
+      ? 'SQUARE_LOCATION_NOT_VERIFIED' : null;
+
+    for (const it of Array.isArray(order.items) ? order.items : []) {
+      if (squareCatalogAdmissionFailure) break;
+      const variationId = canonicalVariationId(it);
+      if (!variationId) {
+        squareCatalogAdmissionFailure = 'CANONICAL_VARIATION_ID_MISSING_OR_CONFLICTING';
+        break;
+      }
+
+      try {
+        const mappings = await db.collection('square_catalog_items')
+          .find({ 'variations.id': variationId }).limit(2).toArray();
+        if (mappings.length !== 1) {
+          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_MAPPING_NOT_UNIQUE';
+          break;
+        }
+        const fresh = await getCatalogObject(variationId);
+        if (!fresh.success || !fresh.data?.object) {
+          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_READBACK_UNAVAILABLE';
+          break;
+        }
+        const parentId = fresh.data.object.item_variation_data?.item_id;
+        if (typeof parentId !== 'string' || !/^[A-Z0-9]{20,}$/i.test(parentId) ||
+            mappings[0].id !== parentId) {
+          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_PARENT_MAPPING_MISMATCH';
+          break;
+        }
+        // The internal cached record is an index, not a canonical Square
+        // ITEM. Re-read the parent from the same provider as its variation.
+        const freshParent = await getCatalogObject(parentId);
+        if (!freshParent.success || !freshParent.data?.object) {
+          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_PARENT_READBACK_UNAVAILABLE';
+          break;
+        }
+        const certified = certifyCanonicalSquareVariation({
+          item: it,
+          catalogObject: fresh.data.object,
+          mappedSquareItem: freshParent.data.object,
+          locationId: squareLocationId,
+        });
+        if (!certified.valid) {
+          squareCatalogAdmissionFailure = certified.code;
+          break;
+        }
+        canonicalSquareLines.push(certified.line);
+      } catch {
+        squareCatalogAdmissionFailure = 'SQUARE_VARIATION_READBACK_UNAVAILABLE';
+        break;
+      }
+    }
+    if (canonicalSquareLines.length === 0 && !squareCatalogAdmissionFailure) {
+      squareCatalogAdmissionFailure = 'SQUARE_ORDER_WITHOUT_VERIFIED_PRODUCTS';
+    }
+    if (squareCatalogAdmissionFailure) {
+      await db.collection('orders').updateOne(
+        { id: orderId, status: 'payment_processing', paymentStatus: 'processing' },
+        { $set: { status: 'pending', paymentStatus: 'pending',
+          paymentError: squareCatalogAdmissionFailure, updatedAt: new Date().toISOString() } }
+      );
+      return json({
+        success: false, code: squareCatalogAdmissionFailure,
+        error: 'The current batch needs a Square catalog check before payment. Please contact us to reserve it.',
+      }, 409);
+    }
+
+    // A product-wide cached count can conceal an empty selected variation.
+    // Read the provider's current IN_STOCK quantity for the exact variations
+    // and configured location immediately before any external order/payment.
+    // This is required but NOT a substitute for an atomic checkout hold.
+    let squareStockAdmissionFailure: string | null = null;
+    try {
+      const liveCounts = await readSquareLiveInventory(
+        canonicalSquareLines.map(line => line.catalogObjectId),
+      );
+      const liveAdmission = validateVariationStockForCheckout(canonicalSquareLines, liveCounts);
+      if (!liveAdmission.valid) squareStockAdmissionFailure = liveAdmission.code;
+    } catch {
+      squareStockAdmissionFailure = 'SQUARE_INVENTORY_READBACK_UNAVAILABLE';
+    }
+    if (squareStockAdmissionFailure) {
+      await db.collection('orders').updateOne(
+        { id: orderId, status: 'payment_processing', paymentStatus: 'processing' },
+        { $set: { status: 'pending', paymentStatus: 'pending',
+          paymentError: squareStockAdmissionFailure, updatedAt: new Date().toISOString() } }
+      );
+      return json({
+        success: false, code: squareStockAdmissionFailure,
+        error: 'This variation has not been confirmed as available for checkout. Please contact us about the next batch.',
+      }, 409);
+    }
+
     // ========================================================================
     // CUSTOMER HANDLING
     // ========================================================================
@@ -762,36 +864,13 @@ export async function POST(request: NextRequest) {
     }
     
     if (!squareOrderId) {
-      // Create the Square order inline. Line items come from the stored
-      // server-priced order; never trust the client-supplied lineItems for
-      // price (server-authoritative pricing). Falls back to a single-line
-      // item at the server-validated amount if order.items is unavailable.
-      const squareLineItems =
-        Array.isArray(order.items) && order.items.length > 0
-          ? order.items.map((it: any) => {
-              const cents = Number.isFinite(it.priceCents)
-                ? Number(it.priceCents)
-                : Math.round((Number(it.price) || 0) * 100);
-              const catalogObjectId =
-                typeof it.catalogObjectId === 'string' && it.catalogObjectId.length > 20
-                  ? it.catalogObjectId
-                  : undefined;
-              return {
-                // A stale Square variation must never overwrite our approved
-                // cents value during Order creation. Use explicit pricing.
-                catalogObjectId: approvedUnitPriceCents(it) !== null ? undefined : catalogObjectId,
-                name: String(it.name || 'Item').slice(0, 255),
-                quantity: String(Number(it.quantity) || 1),
-                basePriceMoney: { amount: cents, currency },
-              };
-            })
-          : [
-              {
-                name: 'Order Payment',
-                quantity: '1',
-                basePriceMoney: { amount: validatedAmountCents, currency },
-              },
-            ];
+      // Provider variation price was read back against the approved stored
+      // order immediately above. No ad-hoc product line or fallback total.
+      const squareLineItems: OrderLineItem[] = canonicalSquareLines.map(line => ({
+        catalogObjectId: line.catalogObjectId,
+        name: line.name,
+        quantity: line.quantity,
+      }));
 
       if (Number(order.deliveryFeeCents || 0) > 0) {
         squareLineItems.push({
@@ -881,6 +960,36 @@ export async function POST(request: NextRequest) {
       );
     }
     
+    // Existing Square orders must pass the same catalog-line check. Re-read
+    // the provider order so old/ad-hoc or tampered lines can never bypass
+    // canonical variation admission by supplying a stored squareOrderId.
+    let squareOrderAdmissionFailure: string | null = null;
+    try {
+      const verifiedOrder = await getSquareOrder(squareOrderId);
+      const admissible = verifyCanonicalSquareOrder({
+        squareOrder: verifiedOrder.success ? (verifiedOrder.data?.order as any) : undefined,
+        canonicalLines: canonicalSquareLines,
+        referenceId: orderId,
+        locationId: squareLocationId,
+        totalCents: validatedAmountCents,
+        fulfillmentFeeCents: Math.max(0, Number(order.deliveryFeeCents || 0)),
+      });
+      if (!admissible.valid) squareOrderAdmissionFailure = admissible.code;
+    } catch {
+      squareOrderAdmissionFailure = 'SQUARE_ORDER_READBACK_UNAVAILABLE';
+    }
+    if (squareOrderAdmissionFailure) {
+      await db.collection('orders').updateOne(
+        { id: orderId, status: 'payment_processing', paymentStatus: 'processing' },
+        { $set: { status: 'pending', paymentStatus: 'pending',
+          paymentError: squareOrderAdmissionFailure, updatedAt: new Date().toISOString() } }
+      );
+      return json({
+        success: false, code: squareOrderAdmissionFailure,
+        error: 'The payment details could not be verified with Square. Please contact us before paying.',
+      }, 409);
+    }
+
     // ========================================================================
     // PROCESS SQUARE PAYMENT
     // ========================================================================
