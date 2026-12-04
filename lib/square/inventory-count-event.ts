@@ -7,7 +7,7 @@
 export interface SquareInventoryCountChange {
   variationId: string;
   locationId: string;
-  state: 'IN_STOCK';
+  state: string;
   quantity: number;
   calculatedAt: string;
 }
@@ -24,8 +24,9 @@ export function parseSquareInventoryCountEvent(object: unknown): SquareInventory
   for (const value of rows) {
     if (!value || typeof value !== 'object') throw new Error('SQUARE_INVENTORY_COUNT_INVALID');
     const row = value as Record<string, unknown>;
-    // Other inventory states (WASTE, SOLD, etc.) are not sellable on-hand.
-    if (row.state !== 'IN_STOCK') continue;
+    if (typeof row.state !== 'string' || !row.state.trim()) {
+      throw new Error('SQUARE_INVENTORY_COUNT_STATE_REQUIRED');
+    }
     const variationId = row.catalog_object_id;
     const locationId = row.location_id;
     const quantityString = row.quantity;
@@ -42,7 +43,7 @@ export function parseSquareInventoryCountEvent(object: unknown): SquareInventory
     parsed.push({
       variationId: variationId.trim(),
       locationId: locationId.trim(),
-      state: 'IN_STOCK',
+      state: row.state.trim(),
       quantity,
       calculatedAt,
     });
