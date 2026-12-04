@@ -715,10 +715,23 @@ export async function POST(request: NextRequest) {
           squareCatalogAdmissionFailure = 'SQUARE_VARIATION_READBACK_UNAVAILABLE';
           break;
         }
+        const parentId = fresh.data.object.item_variation_data?.item_id;
+        if (typeof parentId !== 'string' || !/^[A-Z0-9]{20,}$/i.test(parentId) ||
+            mappings[0].id !== parentId) {
+          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_PARENT_MAPPING_MISMATCH';
+          break;
+        }
+        // The internal cached record is an index, not a canonical Square
+        // ITEM. Re-read the parent from the same provider as its variation.
+        const freshParent = await getCatalogObject(parentId);
+        if (!freshParent.success || !freshParent.data?.object) {
+          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_PARENT_READBACK_UNAVAILABLE';
+          break;
+        }
         const certified = certifyCanonicalSquareVariation({
           item: it,
           catalogObject: fresh.data.object,
-          mappedSquareItem: mappings[0],
+          mappedSquareItem: freshParent.data.object,
           locationId: squareLocationId,
         });
         if (!certified.valid) {
