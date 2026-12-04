@@ -137,3 +137,40 @@ export function verifyCanonicalSquareOrder(args: {
   }
   return { valid: true };
 }
+
+/**
+ * Checkout uses freshly fetched Square IN_STOCK results for the exact item
+ * variations, never a parent aggregate, webhook notification, or old physical
+ * count. The provider fetch itself establishes freshness; calculated_at is the
+ * time Square last changed a count, not necessarily the query time.
+ * This is a read-only precharge check, NOT a transactional hold.
+ */
+export function validateVariationStockForCheckout(
+  lines: SquareCheckoutLine[],
+  counts: Map<string, { quantity: number | null; countStatus: string }>,
+): { valid: true } | { valid: false; code: string } {
+  if (!Array.isArray(lines) || lines.length === 0) {
+    return { valid: false, code: 'SQUARE_STOCK_LINES_MISSING' };
+  }
+  const requested = new Map<string, number>();
+  for (const line of lines) {
+    const count = Number(line.quantity);
+    if (!line.catalogObjectId || !Number.isSafeInteger(count) || count < 1) {
+      return { valid: false, code: 'SQUARE_STOCK_QUANTITY_INVALID' };
+    }
+    const sum = (requested.get(line.catalogObjectId) || 0) + count;
+    if (!Number.isSafeInteger(sum)) return { valid: false, code: 'SQUARE_STOCK_QUANTITY_INVALID' };
+    requested.set(line.catalogObjectId, sum);
+  }
+  for (const [variationId, quantity] of requested) {
+    const live = counts?.get(variationId);
+    if (!live || live.countStatus !== 'reported' ||
+        !Number.isSafeInteger(live.quantity) || Number(live.quantity) < 0) {
+      return { valid: false, code: 'SQUARE_VARIATION_STOCK_UNVERIFIED' };
+    }
+    if (Number(live.quantity) < quantity) {
+      return { valid: false, code: 'SQUARE_VARIATION_STOCK_INSUFFICIENT' };
+    }
+  }
+  return { valid: true };
+}
