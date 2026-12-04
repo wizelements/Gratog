@@ -22,9 +22,8 @@ const squareVariation = (override: Record<string, any> = {}) => ({
   ...override,
 });
 const squareParent = () => ({
-  id: itemId, name: 'Calm Waters', is_deleted: false,
-  present_at_all_locations: true,
-  variations: [{ id: variationId }],
+  id: itemId, type: 'ITEM', item_data: { name: 'Calm Waters', variations: [{ id: variationId }] },
+  is_deleted: false, present_at_all_locations: true,
 });
 const verify = (item: any = orderLine(), catalogObject: any = squareVariation(), mappedSquareItem: any = squareParent()) =>
   certifyCanonicalSquareVariation({ item, catalogObject, mappedSquareItem, locationId });
@@ -50,7 +49,7 @@ describe('Square canonical variation checkout admission', () => {
     expect(verify(orderLine(), squareVariation({ is_deleted: true })).valid).toBe(false);
     expect(verify(orderLine(), squareVariation({ present_at_all_locations: false, present_at_location_ids: ['DIFFERENT'] })).valid).toBe(false);
     expect(verify(orderLine(), squareVariation({ item_variation_data: { item_id: 'WRONG', price_money: { amount: 1199, currency: 'USD' } } })).valid).toBe(false);
-    expect(verify(orderLine(), squareVariation(), { ...squareParent(), variations: [] }).valid).toBe(false);
+    expect(verify(orderLine(), squareVariation(), { ...squareParent(), item_data: { name: 'Calm Waters', variations: [] } }).valid).toBe(false);
   });
 
   it('rejects stale Square price, variable pricing and invalid quantity before charge', () => {
@@ -97,7 +96,7 @@ describe('Square order readback before capture', () => {
   });
   it('rejects duplicate or extra provider lines and missing delivery fee', () => {
     const a = expected();
-    a.squareOrder.line_items.push({ name: 'Extra', quantity: '1', base_price_money: { amount: 0 } });
+    a.squareOrder.line_items.push({ name: 'Extra', quantity: '1', base_price_money: { amount: 0 } } as any);
     expect(verifyCanonicalSquareOrder(a).valid).toBe(false);
     expect(verifyCanonicalSquareOrder({ ...expected(), fulfillmentFeeCents: 0 }).valid).toBe(false);
   });
