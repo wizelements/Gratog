@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { parseSquareInventoryCountEvent } from '../../lib/square/inventory-count-event.ts';
 import {
-  certifyCanonicalSquareVariation, verifyCanonicalSquareOrder,
+  certifyCanonicalSquareVariation, verifyCanonicalSquareOrder, validateVariationStockForCheckout,
 } from '../../lib/square/canonical-variation.ts';
 
 const locationId = 'LOCATION01234567890123456789';
@@ -91,4 +91,20 @@ test('Before payment, provider order is denied if it uses an ad-hoc product', ()
       { catalog_object_id: variationId, quantity: '1', base_price_money: { amount: 1099 } },
     ] },
   }).valid, false);
+});
+
+test('Square selected-variation count must cover the exact cart, not product aggregate', () => {
+  const lines = [
+    { catalogObjectId: variationId, quantity: '2', priceCents: 1199, name: 'Calm Waters' },
+    { catalogObjectId: variationId, quantity: '1', priceCents: 1199, name: 'Calm Waters' },
+  ];
+  assert.equal(validateVariationStockForCheckout(lines,
+    new Map([[variationId, { quantity: 3, countStatus: 'reported' }]])).valid, true);
+  assert.equal(validateVariationStockForCheckout(lines,
+    new Map([[variationId, { quantity: 2, countStatus: 'reported' }]])).valid, false);
+  assert.equal(validateVariationStockForCheckout(lines,
+    new Map([[variationId, { quantity: null, countStatus: 'unknown' }]])).valid, false);
+  assert.equal(validateVariationStockForCheckout(lines,
+    new Map([[variationId, { quantity: 7, countStatus: 'negative_on_hand' }]])).valid, false);
+  assert.equal(validateVariationStockForCheckout(lines, new Map()).valid, false);
 });
