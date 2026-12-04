@@ -98,24 +98,30 @@ export function verifyCanonicalSquareOrder(args: {
   }
   const providerLines = squareOrder.line_items ?? squareOrder.lineItems;
   if (!Array.isArray(providerLines)) return { valid: false, code: 'SQUARE_ORDER_LINES_MISSING' };
-  const expected = new Map<string, number>();
+  const expected = new Map<string, { quantity: number; unitCents: number }>();
   for (const line of canonicalLines) {
-    if (expected.has(line.catalogObjectId)) {
-      expected.set(line.catalogObjectId, expected.get(line.catalogObjectId)! + Number(line.quantity));
-    } else {
-      expected.set(line.catalogObjectId, Number(line.quantity));
+    const prior = expected.get(line.catalogObjectId);
+    if (prior && prior.unitCents !== line.priceCents) {
+      return { valid: false, code: 'SQUARE_ORDER_DUPLICATE_PRICE_CONFLICT' };
     }
+    expected.set(line.catalogObjectId, {
+      quantity: (prior?.quantity || 0) + Number(line.quantity),
+      unitCents: line.priceCents,
+    });
   }
   let observedFee = 0;
   for (const line of providerLines) {
     const id = line.catalog_object_id ?? line.catalogObjectId;
     if (typeof id === 'string' && id) {
-      if (!expected.has(id)) return { valid: false, code: 'SQUARE_ORDER_NONCANONICAL_LINE' };
+      const matched = expected.get(id);
+      if (!matched) return { valid: false, code: 'SQUARE_ORDER_NONCANONICAL_LINE' };
       const quantity = Number(line.quantity);
-      if (!Number.isSafeInteger(quantity) || quantity < 1) {
-        return { valid: false, code: 'SQUARE_ORDER_QUANTITY_INVALID' };
+      const unitCents = line.base_price_money?.amount ?? line.basePriceMoney?.amount;
+      if (!Number.isSafeInteger(quantity) || quantity < 1 ||
+          !Number.isSafeInteger(unitCents) || unitCents !== matched.unitCents) {
+        return { valid: false, code: 'SQUARE_ORDER_QUANTITY_OR_UNIT_PRICE_INVALID' };
       }
-      expected.set(id, expected.get(id)! - quantity);
+      expected.set(id, { quantity: matched.quantity - quantity, unitCents: matched.unitCents });
     } else {
       const label = String(line.name || '').trim();
       const amount = line.base_price_money?.amount ?? line.basePriceMoney?.amount;
@@ -126,7 +132,7 @@ export function verifyCanonicalSquareOrder(args: {
       observedFee += amount;
     }
   }
-  if ([...expected.values()].some(q => q !== 0) || observedFee !== fulfillmentFeeCents) {
+  if ([...expected.values()].some(row => row.quantity !== 0) || observedFee !== fulfillmentFeeCents) {
     return { valid: false, code: 'SQUARE_ORDER_LINES_OR_FEES_MISMATCH' };
   }
   return { valid: true };
