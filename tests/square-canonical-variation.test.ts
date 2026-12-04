@@ -86,6 +86,11 @@ describe('Square order readback before capture', () => {
     expect(verifyCanonicalSquareOrder({ ...expected(), locationId: 'ANOTHER' }).valid).toBe(false);
     expect(verifyCanonicalSquareOrder({ ...expected(), referenceId: 'OTHER_ORDER' }).valid).toBe(false);
   });
+  it('rejects provider unit price overrides even if the aggregate order total matches', () => {
+    const altered = expected();
+    altered.squareOrder.line_items[0].base_price_money.amount = 1198;
+    expect(verifyCanonicalSquareOrder(altered).valid).toBe(false);
+  });
   it('rejects ad-hoc product and mismatched SKU even if total is correct', () => {
     const a = expected();
     a.squareOrder.line_items[0] = { name: 'Order Payment', quantity: '1', base_price_money: { amount: 2398 } } as any;
