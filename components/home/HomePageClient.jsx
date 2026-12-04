@@ -18,6 +18,7 @@ import {
 import QuickAddButton from '@/components/QuickAddButton';
 import ProductVisual from '@/components/ProductVisual';
 import RetentionForm from '@/components/RetentionForm';
+import TastingCounter from '@/components/home/TastingCounter';
 import { JsonLd } from '@/components/JsonLd';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -131,53 +132,40 @@ export default function HomePageClient({
       <JsonLd id="home-organization-schema" data={organizationSchema} />
       <JsonLd id="home-faq-schema" data={faqSchema} />
 
-      <section className="border-b border-emerald-900/10 bg-gradient-to-br from-emerald-950 via-emerald-900 to-stone-950 text-white">
-        <div className="container grid gap-10 py-14 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:py-20">
+      <section className="border-b border-emerald-900/10 bg-[#15382b] text-[#fffcf2]">
+        <div className="container grid gap-7 py-9 sm:gap-10 sm:py-14 lg:grid-cols-[1fr_0.94fr] lg:items-center lg:py-16">
           <div>
-            <p className="mb-5 inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-50">
-              Handcrafted in Atlanta • Georgia orders only
-            </p>
-            <h1 className="max-w-4xl text-balance text-5xl font-semibold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
-              Fresh favorites. No market trip needed.
+            <p className="mb-3 text-sm font-medium text-[#d7e3b8]">Made in small batches in Atlanta</p>
+            <h1 className="max-w-3xl text-balance font-serif text-4xl leading-[1.04] tracking-tight sm:text-6xl lg:text-7xl">
+              Fresh lemonades, juices &amp; sea moss
             </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90 sm:text-xl">
-              Fresh lemonades, juices, and sea moss, made in small batches in Atlanta. Order for pickup or ask about local delivery—or visit us at Serenbe.
+            <p className="mt-4 max-w-xl text-base leading-7 text-[#edf2df] sm:text-lg">
+              Find a flavor you love, request Georgia pickup or delivery, or come see us at Serenbe.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild className="h-14 rounded-full bg-white px-8 text-base font-bold text-emerald-950 hover:bg-emerald-50">
-                <Link href="/order-request">Start an order <ArrowRight className="ml-2 inline h-5 w-5" aria-hidden="true" /></Link>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button asChild className="h-12 rounded-full bg-[#f2dfa4] px-6 font-semibold text-emerald-950 hover:bg-[#fff0bb]">
+                <Link href="/catalog">Shop drinks &amp; sea moss <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
               </Button>
-              <Button asChild variant="outline" className="h-14 rounded-full border-white/30 bg-transparent px-8 text-base font-bold text-white hover:bg-white/10 hover:text-white">
-                <Link href="/markets">Visit us at Serenbe</Link>
-              </Button>
+              <Link href="/markets" className="inline-flex min-h-12 items-center px-2 font-semibold text-white underline underline-offset-4">
+                Visit us at Serenbe
+              </Link>
             </div>
-            <p className="mt-4 text-sm leading-6 text-emerald-50/80">
+          </div>
+          <TastingCounter />
+        </div>
+      </section>
+
+      <section className="border-b border-emerald-900/10 bg-[#edf1e1] py-6">
+        <div className="container grid items-center gap-4 sm:grid-cols-[1fr_auto]">
+          <div>
+            <h2 className="text-lg font-semibold text-emerald-950">Pickup and delivery in Georgia</h2>
+            <p className="mt-1 max-w-3xl text-sm leading-6 text-stone-700">
               Pickup and delivery depend on your location and what’s available. We’ll confirm the details and total before you pay. Monday Browns Mill pickup is by request only.
             </p>
           </div>
-
-          <div className="rounded-[2rem] border border-white/20 bg-white/95 p-6 text-stone-950 shadow-2xl shadow-emerald-950/40">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Choose what works for you</p>
-            <h2 className="mt-3 text-3xl font-semibold">Pickup or delivery?</h2>
-            <p className="mt-3 leading-7 text-stone-600">Pick what works for you. We’ll confirm the details before you pay.</p>
-            <div className="mt-5 grid gap-3">
-              <div className="rounded-2xl bg-emerald-50 p-4">
-                <p className="flex items-center gap-2 font-semibold text-emerald-950"><Truck className="h-5 w-5" aria-hidden="true" /> Local delivery</p>
-                <p className="mt-1 text-sm text-stone-700">Tell us what you’d like and where you are. We’ll check delivery and share the total first.</p>
-                <Link href="/catalog" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Start a delivery order</Link>
-              </div>
-              <div className="rounded-2xl bg-stone-100 p-4">
-                <p className="flex items-center gap-2 font-semibold"><MapPin className="h-5 w-5" aria-hidden="true" /> Pickup without a market</p>
-                <p className="mt-1 text-sm text-stone-700">Ask about Monday pickup from 12–5 PM. We’ll confirm the time and meeting spot before you go.</p>
-                <Link href="/contact?request=non-market-pickup" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Ask about neighborhood pickup</Link>
-              </div>
-              <div className="rounded-2xl border border-stone-200 bg-white p-4">
-                <p className="flex items-center gap-2 font-semibold"><Store className="h-5 w-5" aria-hidden="true" /> Prefer a market?</p>
-                <p className="mt-1 text-sm text-stone-700">Stop by the booth or arrange pickup for a confirmed market preorder.</p>
-                <Link href="/weekly-menu" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Browse market preorders</Link>
-              </div>
-            </div>
-          </div>
+          <Button asChild className="h-12 w-fit rounded-full bg-emerald-800 px-6 text-white hover:bg-emerald-900">
+            <Link href="/order-request">Start an order</Link>
+          </Button>
         </div>
       </section>
 
@@ -287,8 +275,11 @@ export default function HomePageClient({
               Tell us what you’d like and where you are. We’ll let you know if delivery is available and confirm the cost before you pay.
             </p>
             <Button asChild className="mt-6 h-12 rounded-full bg-white px-7 font-bold text-emerald-950 hover:bg-emerald-50">
-              <Link href="/order-request">Start an order <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+              <Link href="/order-request">Start a delivery order <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
             </Button>
+            <Link href="/contact?request=non-market-pickup" className="ml-0 mt-2 inline-flex min-h-11 items-center px-2 text-sm font-semibold underline underline-offset-4 sm:ml-3">
+              Ask about neighborhood pickup
+            </Link>
             <div className="mt-6 grid gap-3">
               {[
                 'Choose products from the regular online shop',

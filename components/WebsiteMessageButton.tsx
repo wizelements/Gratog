@@ -15,7 +15,7 @@ export default function WebsiteMessageButton({ smsHref }: { smsHref?: string | n
     '/preorder','/order','/m/'].some(path => pathname.startsWith(path))) return null;
   return (
     <nav aria-label="Contact Taste of Gratitude"
-      className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:bottom-6 sm:right-6">
+      className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-3 z-40 hidden max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 md:flex sm:bottom-6 sm:right-6">
       {smsHref && (
         <a href={smsHref}
           className="inline-flex min-h-12 items-center gap-2 rounded-full bg-emerald-800 px-4 py-3 text-sm font-semibold text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">

@@ -89,6 +89,11 @@ export const viewport = {
 // Removed force-dynamic — child pages control their own rendering strategy
 
 export default function RootLayout({ children }) {
+  const smsHref = verifiedSquareSmsHref(
+    process.env.SQUARE_MESSAGES_DEDICATED_NUMBER,
+    process.env.SQUARE_MESSAGES_NUMBER_VERIFIED,
+  );
+
   return (
     <html lang="en">
       <head>
@@ -163,7 +168,7 @@ export default function RootLayout({ children }) {
           <AnalyticsProvider>
           <PWAInitializer />
           <Suspense fallback={null}>
-            <Header />
+            <Header smsHref={smsHref} />
           </Suspense>
           <LiveLocationBanner />
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="animate-spin h-8 w-8 border-4 border-emerald-500 border-t-transparent rounded-full"></div></div>}>
@@ -179,10 +184,7 @@ export default function RootLayout({ children }) {
             <CookieConsent />
           </Suspense>
           <BottomNav />
-          <WebsiteMessageButton smsHref={verifiedSquareSmsHref(
-            process.env.SQUARE_MESSAGES_DEDICATED_NUMBER,
-            process.env.SQUARE_MESSAGES_NUMBER_VERIFIED,
-          )} />
+          <WebsiteMessageButton smsHref={smsHref} />
           <Toaster position="top-right" richColors />
           </AnalyticsProvider>
         </AuthProvider>

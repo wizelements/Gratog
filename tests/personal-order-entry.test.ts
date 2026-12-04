@@ -6,7 +6,7 @@ const source = (file: string) => readFileSync(file, 'utf8');
 describe('personal ordering vs market preorder clarity', () => {
   it('offers personal delivery and non-market pickup with honest confirmation language', () => {
     const home = source('components/home/HomePageClient.jsx');
-    expect(home).toContain('Fresh favorites. No market trip needed.');
+    expect(home).toContain('Fresh lemonades, juices &amp; sea moss');
     expect(home).toContain('Start an order');
     expect(home).toContain('href="/order-request"');
     expect(home).toContain('Start a delivery order');

@@ -42,7 +42,7 @@ export default function ProductDetailClient({ product, slug }) {
     ? `/order-request?product=${preorderSource}`
     : isBlueLotus
       ? '/request-a-flavor?product=blue-lotus-gel'
-      : `/preorder?utm_source=product_${preorderSource}&utm_campaign=weekly_menu_drop`;
+      : `/preorder?product=${preorderSource}&utm_source=product_${preorderSource}&utm_campaign=weekly_menu_drop`;
   const productCategoryLabel = product?.categoryLabel || product?.displayCategory || product?.category || product?.intelligentCategory || 'Weekly market item';
 
   // Set default variation on mount

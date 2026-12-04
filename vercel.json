@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "feature/ehla-storefront-recovery": false
+    }
+  },
   "functions": {
     "app/api/**/*.{ts,js}": {
       "maxDuration": 30
