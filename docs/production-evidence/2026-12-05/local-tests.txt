@@ -1,0 +1,36 @@
+(node:13171) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/square-live-inventory.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ offsets must choose the latest instant, not the largest text across permutations, pagination and replay (60.59627ms)
+✔ equivalent timestamp conflict cannot sell the last unit across permutations, pagination and replay (10.648616ms)
+✔ nanoseconds preserve provider ordering below JavaScript milliseconds across permutations, pagination and replay (4.392692ms)
+✔ a strictly later count supersedes an earlier conflict across permutations, pagination and replay (6.105346ms)
+✔ invalid undated counts cannot be ordered against positive counts across permutations, pagination and replay (2.011346ms)
+✔ same-instant same-quantity replay is idempotent, including whole decimal units (0.877885ms)
+✔ malformed, fractional and unsafe quantities never become reported inventory (4.566731ms)
+✔ invalid or ambiguous timestamps never authorize stock (2.925961ms)
+✔ a new invalid count cannot fall back to an older positive one (1.539423ms)
+✔ scopes IDs, state, location and canonical object type without blending stock (1.651808ms)
+✔ fresh read may report an old unchanged count, and empty response remains unknown (1.093192ms)
+✔ provider errors and malformed success envelopes fail closed, even after a good page (10.28977ms)
+✔ repeated cursors and page exhaustion reject instead of returning a partial catalog (5.6065ms)
+✔ batches at provider limit, deduplicates IDs and performs no writes or fetch for empty IDs (2.725885ms)
+(node:13173) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/square/inventory-count-event.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Square inventory_count event uses the documented array and preserves negative stock as unsafe (5.608193ms)
+✔ Square missing, fractional and fabricated count values are rejected (1.387846ms)
+✔ Fresh, unique canonical Square variation and price are admitted (4.3315ms)
+✔ Cross-location, parent mismatch and mismatched money are never admitted (2.741384ms)
+✔ Before payment, provider order is denied if it uses an ad-hoc product (1.553885ms)
+✔ Square selected-variation count must cover the exact cart, not product aggregate (1.288346ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 962.705038

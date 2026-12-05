@@ -16,7 +16,7 @@ describe('Square inventory is real, location-scoped and never invented', () => {
         {catalog_object_id:'VAR_A',location_id:'LOC_1',state:'IN_STOCK',quantity:'16',calculated_at:'2026-10-30T14:00:00Z'},
         {catalog_object_id:'VAR_A',location_id:'OTHER',state:'IN_STOCK',quantity:'600'},
         {catalog_object_id:'VAR_B',location_id:'LOC_1',state:'SOLD',quantity:'100'},
-        {catalog_object_id:'VAR_B',location_id:'LOC_1',state:'IN_STOCK',quantity:'0'},
+        {catalog_object_id:'VAR_B',location_id:'LOC_1',state:'IN_STOCK',quantity:'0',calculated_at:'2026-10-30T14:00:00Z'},
       ] }) };
     });
     const counts = await readSquareLiveInventory(['VAR_A','VAR_B'],{env:environment,fetcher});
@@ -31,8 +31,8 @@ describe('Square inventory is real, location-scoped and never invented', () => {
 
   it('paginates and chooses the latest count per variation',async()=>{
     const fetcher = vi.fn()
-      .mockResolvedValueOnce({ok:true,json:async()=>({counts:[{catalog_object_id:'A',location_id:'LOC_1',state:'IN_STOCK',quantity:'2',calculated_at:'2026-10-29'}],cursor:'PAGE2'})})
-      .mockResolvedValueOnce({ok:true,json:async()=>({counts:[{catalog_object_id:'A',location_id:'LOC_1',state:'IN_STOCK',quantity:'1',calculated_at:'2026-10-30'}]})});
+      .mockResolvedValueOnce({ok:true,json:async()=>({counts:[{catalog_object_id:'A',location_id:'LOC_1',state:'IN_STOCK',quantity:'2',calculated_at:'2026-10-29T00:00:00Z'}],cursor:'PAGE2'})})
+      .mockResolvedValueOnce({ok:true,json:async()=>({counts:[{catalog_object_id:'A',location_id:'LOC_1',state:'IN_STOCK',quantity:'1',calculated_at:'2026-10-30T00:00:00Z'}]})});
     const counts=await readSquareLiveInventory(['A'],{env:environment,fetcher});
     expect(counts.get('A').quantity).toBe(1);
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -40,9 +40,9 @@ describe('Square inventory is real, location-scoped and never invented', () => {
 
   it('quarantines negative and invalid Square counts without making the full menu fail', async () => {
     const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ counts: [
-      {catalog_object_id:'OVERSOLD',location_id:'LOC_1',state:'IN_STOCK',quantity:'-6'},
-      {catalog_object_id:'MALFORMED',location_id:'LOC_1',state:'IN_STOCK',quantity:'not-a-number'},
-      {catalog_object_id:'GOOD',location_id:'LOC_1',state:'IN_STOCK',quantity:'12'},
+      {catalog_object_id:'OVERSOLD',location_id:'LOC_1',state:'IN_STOCK',quantity:'-6',calculated_at:'2026-10-30T14:00:00Z'},
+      {catalog_object_id:'MALFORMED',location_id:'LOC_1',state:'IN_STOCK',quantity:'not-a-number',calculated_at:'2026-10-30T14:00:00Z'},
+      {catalog_object_id:'GOOD',location_id:'LOC_1',state:'IN_STOCK',quantity:'12',calculated_at:'2026-10-30T14:00:00Z'},
     ]})}));
     const counts=await readSquareLiveInventory(['OVERSOLD','MALFORMED','GOOD'],{env:environment,fetcher});
     expect(inventoryForVariation(counts,{id:'OVERSOLD'})).toMatchObject({quantity:0,countStatus:'negative_on_hand'});
@@ -66,7 +66,7 @@ describe('Square inventory is real, location-scoped and never invented', () => {
     const fetcher = vi.fn(async (url:string) => {
       if(url.includes('/v2/catalog/list')) return {ok:true,json:async()=>({objects})};
       return {ok:true,json:async()=>({counts:[{
-        catalog_object_id:'VAR_0',location_id:'LOC_1',state:'IN_STOCK',quantity:'0'
+        catalog_object_id:'VAR_0',location_id:'LOC_1',state:'IN_STOCK',quantity:'0',calculated_at:'2026-10-30T14:00:00Z'
       }]})};
     });
     const audit = await readApprovedSquareMenuStock({env:environment,fetcher});

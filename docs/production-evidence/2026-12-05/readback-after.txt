@@ -1,0 +1,26 @@
+(node:11836) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/square-live-inventory.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ offsets must choose the latest instant, not the largest text across permutations, pagination and replay (138.464ms)
+✔ equivalent timestamp conflict cannot sell the last unit across permutations, pagination and replay (17.321616ms)
+✔ nanoseconds preserve provider ordering below JavaScript milliseconds across permutations, pagination and replay (4.876808ms)
+✔ a strictly later count supersedes an earlier conflict across permutations, pagination and replay (4.257962ms)
+✔ invalid undated counts cannot be ordered against positive counts across permutations, pagination and replay (1.707308ms)
+✔ same-instant same-quantity replay is idempotent, including whole decimal units (1.813462ms)
+✔ malformed, fractional and unsafe quantities never become reported inventory (3.8535ms)
+✔ invalid or ambiguous timestamps never authorize stock (1.866693ms)
+✔ a new invalid count cannot fall back to an older positive one (1.244039ms)
+✔ scopes IDs, state, location and canonical object type without blending stock (2.223347ms)
+✔ fresh read may report an old unchanged count, and empty response remains unknown (1.107115ms)
+✔ provider errors and malformed success envelopes fail closed, even after a good page (12.565692ms)
+✔ repeated cursors and page exhaustion reject instead of returning a partial catalog (16.794461ms)
+✔ batches at provider limit, deduplicates IDs and performs no writes or fetch for empty IDs (2.637846ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1314.259922
