@@ -1,0 +1,268 @@
+(node:11010) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/square-live-inventory.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ offsets must choose the latest instant, not the largest text across permutations, pagination and replay (48.400654ms)
+✖ equivalent timestamp conflict cannot sell the last unit across permutations, pagination and replay (5.592961ms)
+✔ nanoseconds preserve provider ordering below JavaScript milliseconds across permutations, pagination and replay (3.979461ms)
+✖ a strictly later count supersedes an earlier conflict across permutations, pagination and replay (4.752038ms)
+✖ invalid undated counts cannot be ordered against positive counts across permutations, pagination and replay (5.672385ms)
+✖ same-instant same-quantity replay is idempotent, including whole decimal units (17.564269ms)
+✖ malformed, fractional and unsafe quantities never become reported inventory (8.416308ms)
+✖ invalid or ambiguous timestamps never authorize stock (10.437616ms)
+✖ a new invalid count cannot fall back to an older positive one (5.80327ms)
+✖ scopes IDs, state, location and canonical object type without blending stock (2.995884ms)
+✔ fresh read may report an old unchanged count, and empty response remains unknown (2.965308ms)
+✖ provider errors and malformed success envelopes fail closed, even after a good page (10.399308ms)
+✔ repeated cursors and page exhaustion reject instead of returning a partial catalog (6.56373ms)
+✔ batches at provider limit, deduplicates IDs and performs no writes or fetch for empty IDs (19.656692ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 4
+ℹ fail 10
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1611.266768
+
+✖ failing tests:
+
+test at tests/release/square-inventory-readback.node.mjs:30:3
+✖ offsets must choose the latest instant, not the largest text across permutations, pagination and replay (48.400654ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   calculatedAt: '2026-12-05T11:30:00+02:00',
+  -   calculatedAt: '2026-12-05T10:00:00.000000000Z',
+      countStatus: 'reported',
+  +   quantity: 8
+  -   quantity: 0
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:38:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: 8, countStatus: 'reported', calculatedAt: '2026-12-05T11:30:00+02:00' },
+    expected: { quantity: 0, countStatus: 'reported', calculatedAt: '2026-12-05T10:00:00.000000000Z' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:30:3
+✖ equivalent timestamp conflict cannot sell the last unit across permutations, pagination and replay (5.592961ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   calculatedAt: '2026-12-05T12:00:00+02:00',
+  +   countStatus: 'reported',
+  +   quantity: 1
+  -   calculatedAt: '2026-12-05T10:00:00.000000000Z',
+  -   countStatus: 'conflict',
+  -   quantity: null
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:38:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: 1, countStatus: 'reported', calculatedAt: '2026-12-05T12:00:00+02:00' },
+    expected: { quantity: null, countStatus: 'conflict', calculatedAt: '2026-12-05T10:00:00.000000000Z' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:30:3
+✖ a strictly later count supersedes an earlier conflict across permutations, pagination and replay (4.752038ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   calculatedAt: '2026-12-05T10:00:01Z',
+  -   calculatedAt: '2026-12-05T10:00:01.000000000Z',
+      countStatus: 'reported',
+      quantity: 0
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:38:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: 0, countStatus: 'reported', calculatedAt: '2026-12-05T10:00:01Z' },
+    expected: { quantity: 0, countStatus: 'reported', calculatedAt: '2026-12-05T10:00:01.000000000Z' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:30:3
+✖ invalid undated counts cannot be ordered against positive counts across permutations, pagination and replay (5.672385ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   calculatedAt: 'not-a-date',
+  +   countStatus: 'reported',
+  +   quantity: 0
+  -   calculatedAt: null,
+  -   countStatus: 'invalid',
+  -   quantity: null
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:38:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: 0, countStatus: 'reported', calculatedAt: 'not-a-date' },
+    expected: { quantity: null, countStatus: 'invalid', calculatedAt: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:48:1
+✖ same-instant same-quantity replay is idempotent, including whole decimal units (17.564269ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   calculatedAt: '2026-12-05T10:00:00Z',
+  -   calculatedAt: '2026-12-05T10:00:00.000000000Z',
+      countStatus: 'reported',
+      quantity: 1
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:50:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: 1, countStatus: 'reported', calculatedAt: '2026-12-05T10:00:00Z' },
+    expected: { quantity: 1, countStatus: 'reported', calculatedAt: '2026-12-05T10:00:00.000000000Z' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:53:1
+✖ malformed, fractional and unsafe quantities never become reported inventory (8.416308ms)
+  AssertionError [ERR_ASSERTION]: must quarantine undefined
+  + actual - expected
+  
+    {
+  +   calculatedAt: '2026-12-05T10:00:00Z',
+  -   calculatedAt: '2026-12-05T10:00:00.000000000Z',
+      countStatus: 'invalid',
+      quantity: null
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:56:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: null, countStatus: 'invalid', calculatedAt: '2026-12-05T10:00:00Z' },
+    expected: { quantity: null, countStatus: 'invalid', calculatedAt: '2026-12-05T10:00:00.000000000Z' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:62:1
+✖ invalid or ambiguous timestamps never authorize stock (10.437616ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      calculatedAt: null,
+  +   countStatus: 'reported',
+  +   quantity: 1
+  -   countStatus: 'invalid',
+  -   quantity: null
+    }
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:65:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { quantity: 1, countStatus: 'reported', calculatedAt: null },
+    expected: { quantity: null, countStatus: 'invalid', calculatedAt: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:69:1
+✖ a new invalid count cannot fall back to an older positive one (5.80327ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'reported'
+  - 'invalid'
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:72:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'reported',
+    expected: 'invalid',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:77:1
+✖ scopes IDs, state, location and canonical object type without blending stock (2.995884ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'reported'
+  - 'invalid'
+  
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:85:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'reported',
+    expected: 'invalid',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/square-inventory-readback.node.mjs:105:1
+✖ provider errors and malformed success envelopes fail closed, even after a good page (10.399308ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /SQUARE_INVENTORY_(RESPONSE_INVALID|READ_FAILED|PAGINATION_FAILED)/. Input:
+  
+  "TypeError: Cannot read properties of null (reading 'counts')"
+  
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:107:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: TypeError: Cannot read properties of null (reading 'counts')
+        at readSquareLiveInventory (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/square-live-inventory.js:41:35)
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async readPages (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:21:18)
+        at async waitForActual (node:assert:646:5)
+        at async strict.rejects (node:assert:769:25)
+        at async TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/square-inventory-readback.node.mjs:107:5)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    expected: /SQUARE_INVENTORY_(RESPONSE_INVALID|READ_FAILED|PAGINATION_FAILED)/,
+    operator: 'rejects',
+    diff: 'simple'
+  }

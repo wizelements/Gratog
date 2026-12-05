@@ -50,6 +50,9 @@ jobs:
       - name: Verify this release gate cannot mask failures
         run: node --test tests/release/release-automation-fail-closed.test.mjs
 
+      - name: Deterministic Square readback and variation admission
+        run: node --experimental-strip-types --test tests/release/square-inventory-readback.node.mjs tests/release/square-merchant-guard.node.mjs
+
       - name: Verify deploy safety
         run: scripts/gratog-deploy-guard.sh --target production --dry-run
 

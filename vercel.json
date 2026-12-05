@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "ehla/gratog-reconciliation-20261205": false,
       "feature/ehla-storefront-recovery": false,
       "revamp/production-completion": false
     }
