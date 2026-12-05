@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "kind": "public_readonly_live_commerce_scope",
+  "checkedAt": "2026-12-05T12:49:00.099Z",
+  "domain": "https://tasteofgratitude.shop",
+  "result": "AUDIT_EXECUTED_NOT_CERTIFIED",
+  "certified": false,
+  "summary": {
+    "passed": 14,
+    "blocked": 3,
+    "notProven": 2,
+    "notTested": 3
+  },
+  "merchantRecountSource": "merchant_reported_physical_bottle_count_in_chat",
+  "merchantRecountDate": "2026-10-31",
+  "inventory": [
+    {
+      "slug": "calm-waters",
+      "merchantReported": 12,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "found",
+      "squareVariationId": "H2DTZPLPJRMKYZIOAUWENWIR",
+      "squareStockStatus": "negative_on_hand",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "supplemint",
+      "merchantReported": 28,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "found",
+      "squareVariationId": "XHR54S6JWGZJC5HDPGSGSK2L",
+      "squareStockStatus": "negative_on_hand",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "gracious-roots",
+      "merchantReported": 1,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "missing",
+      "squareVariationId": null,
+      "squareStockStatus": "unknown",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "kissed-by-gods",
+      "merchantReported": 11,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "found",
+      "squareVariationId": "24IR66LLZDKD2NMM3FI4JKPG",
+      "squareStockStatus": "negative_on_hand",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "melon-rita",
+      "merchantReported": 4,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "found",
+      "squareVariationId": "4ZCIPISYL4VOKAEBVOTYAJOJ",
+      "squareStockStatus": "reported",
+      "squareReportedSellable": 4,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "passion-guava-pineapple",
+      "merchantReported": 11,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "missing",
+      "squareVariationId": null,
+      "squareStockStatus": "unknown",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "apg",
+      "merchantReported": null,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "found",
+      "squareVariationId": "WFUWO7VQM4BDOYPEBPENPAMP",
+      "squareStockStatus": "negative_on_hand",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    },
+    {
+      "slug": "herbal-vibe",
+      "merchantReported": 12,
+      "merchantCountVerifiedInSquare": false,
+      "squareCatalogStatus": "found",
+      "squareVariationId": "AS4OJS33FJEHZMJ5W24IJ6TV",
+      "squareStockStatus": "negative_on_hand",
+      "squareReportedSellable": null,
+      "websiteStock": null,
+      "websiteCheckoutReady": false,
+      "feedCheckoutReady": false,
+      "reconciled": false
+    }
+  ],
+  "checks": [
+    {
+      "id": "square_production_location_connection",
+      "status": "PASS",
+      "detail": {
+        "environment": "production",
+        "locationConnected": true,
+        "locationName": "Taste Of Gratitude"
+      }
+    },
+    {
+      "id": "storefront_calm-waters",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 11.99,
+        "displayPrice": 11.99
+      }
+    },
+    {
+      "id": "storefront_supplemint",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 11.99,
+        "displayPrice": 11.99
+      }
+    },
+    {
+      "id": "storefront_gracious-roots",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 11.99,
+        "displayPrice": 11.99
+      }
+    },
+    {
+      "id": "storefront_kissed-by-gods",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 11.99,
+        "displayPrice": 11.99
+      }
+    },
+    {
+      "id": "storefront_melon-rita",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 11.99,
+        "displayPrice": 11.99
+      }
+    },
+    {
+      "id": "storefront_passion-guava-pineapple",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 11.99,
+        "displayPrice": 11.99
+      }
+    },
+    {
+      "id": "storefront_apg",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 12.99,
+        "displayPrice": 12.99
+      }
+    },
+    {
+      "id": "storefront_herbal-vibe",
+      "status": "PASS",
+      "detail": {
+        "matchingEntries": 1,
+        "approvedPrice": 15.99,
+        "displayPrice": 15.99
+      }
+    },
+    {
+      "id": "website_approved_menu_only",
+      "status": "PASS",
+      "detail": {
+        "duplicateNames": [],
+        "unapprovedNames": [],
+        "count": 8
+      }
+    },
+    {
+      "id": "square_website_feed_no_duplicate_calm_waters",
+      "status": "PASS",
+      "detail": {
+        "duplicates": []
+      }
+    },
+    {
+      "id": "passion_ingredient_truth",
+      "status": "PASS",
+      "detail": {
+        "ingredients": [
+          "passion fruit",
+          "guava",
+          "pineapple",
+          "lemon",
+          "agave",
+          "alkaline water"
+        ]
+      }
+    },
+    {
+      "id": "all_six_lemonades_merchant_recount_reconciled",
+      "status": "BLOCKED",
+      "detail": {
+        "unreconciled": [
+          "calm-waters",
+          "supplemint",
+          "gracious-roots",
+          "kissed-by-gods",
+          "melon-rita",
+          "passion-guava-pineapple",
+          "herbal-vibe"
+        ]
+      }
+    },
+    {
+      "id": "herbal_vibe_12_merchant_recount_reconciled",
+      "status": "BLOCKED",
+      "detail": {
+        "merchantReported": 12,
+        "square": null
+      }
+    },
+    {
+      "id": "website_no_false_stock_checkout",
+      "status": "PASS",
+      "detail": {
+        "checkoutReadyCount": 0
+      }
+    },
+    {
+      "id": "square_webhook_route_exists",
+      "status": "PASS",
+      "detail": {
+        "routeResponds": true
+      }
+    },
+    {
+      "id": "square_order_uses_canonical_catalog_variation",
+      "status": "NOT_PROVEN",
+      "detail": {
+        "reason": "Known approved-SKU ad-hoc order-line fallback must be removed and integration-tested before certification"
+      }
+    },
+    {
+      "id": "inventory_reserved_atomically_before_external_capture",
+      "status": "NOT_PROVEN",
+      "detail": {
+        "reason": "Prepayment inventory read plus post-payment debit does not independently prove no-oversell; disposable DB and provider concurrency E2E required",
+        "observedPrepaymentRead": true,
+        "observedPostchargeDebit": true
+      }
+    },
+    {
+      "id": "square_inventory_webhook_updates_checkout_ledger",
+      "status": "BLOCKED",
+      "detail": {
+        "reason": "Webhook updates square_inventory but verified first-party inventory collection must receive readback with correct source and freshness"
+      }
+    },
+    {
+      "id": "production_square_merchant_catalog_write",
+      "status": "NOT_TESTED",
+      "detail": {
+        "reason": "No authorized Square merchant catalog-write execution available in this read-only audit"
+      }
+    },
+    {
+      "id": "real_square_sandbox_pay_refund_decline_e2e",
+      "status": "NOT_TESTED",
+      "detail": {
+        "reason": "Requires separately triggered, restricted real Square Sandbox workflow with credentials and retained receipts"
+      }
+    },
+    {
+      "id": "live_customer_charge_and_refund_e2e",
+      "status": "NOT_TESTED",
+      "detail": {
+        "reason": "Production monetary side effects intentionally excluded from a public GET-only certification audit"
+      }
+    }
+  ],
+  "conclusion": "Live checkout remains disabled until authorized Square inventory write/readback, canonical SKU mapping, atomic reservation and payment/refund/webhook E2E are independently verified."
+}
