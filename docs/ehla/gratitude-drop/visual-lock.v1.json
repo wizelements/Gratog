@@ -1,0 +1,75 @@
+{
+  "version": "1.0.0",
+  "approval": "owner-approved creative direction; not dimensional or merchant formulation certification",
+  "reference": {
+    "file": "taste_of_gratitude_botanical_drop.png",
+    "sha256": "066aa395f34d21b95452c5af9a88afd9081ccefa25a0c43602effe551d16db1e",
+    "width": 1672,
+    "height": 941,
+    "storage": "Recover exact conversation attachment or handoff bundle; do not substitute a generated lookalike."
+  },
+  "geometry": {
+    "family": "tall narrow-waisted rounded shoulder bottle; translucent clear/milky ribbed cap; straight elongated body; original white rectangular label with vertical script",
+    "measurementStatus": "unverified",
+    "lock": "One approved measured mesh per packaging variation; never independently regenerate geometry by flavor",
+    "forbidden": [
+      "black caps",
+      "squat bottles",
+      "invented label artwork",
+      "invented ingredients",
+      "stretching the label",
+      "unverified QR codes"
+    ]
+  },
+  "composition": {
+    "phi": 1.61803398875,
+    "heroDesktop": [
+      38.2,
+      61.8
+    ],
+    "grid": "responsive; golden rectangle image composition only where practical",
+    "triangle": "three bottles at varied pedestal heights, central focal bottle",
+    "spiral": "subtle gaze path from headline through central bottle toward lineup CTA",
+    "palette": {
+      "cream": "#FBF7ED",
+      "forest": "#153C29",
+      "sage": "#DCE6C9",
+      "gold": "#E8B83F",
+      "ink": "#14251A"
+    },
+    "motion": "subtle, optional, reduced-motion fallback; no blocking commerce"
+  },
+  "assetPipeline": {
+    "source": "merchant-approved physical photography and label artwork",
+    "geometry": "Meshy reference-assisted study, cleaned and dimensionally matched; deterministic Blender or Three.js mesh preferred for simple bottle profiles",
+    "render": "fixed camera, lighting, framing, material presets and versioned recipe; swap only approved liquid and label textures",
+    "scene": "Spline art direction optional; Three.js shared GLB renderer; do not load two WebGL runtimes on one viewport",
+    "publish": "merchant approval and hash-linked variation manifest; original photo remains available",
+    "references": [
+      {
+        "slug": "kissed-by-gods",
+        "color": "yellow-green",
+        "sha256": "9edd4ac21bd6306e191650dd2ac6a0f5fa193f516c4bacbf6f5831283753c2e6",
+        "source": "https://items-images-production.s3.us-west-2.amazonaws.com/files/9a14e7c91d063bad34993075a155a9183fdb97d4/original.jpeg"
+      },
+      {
+        "slug": "supplemint",
+        "color": "golden yellow",
+        "sha256": "a8272edc0c34efae59765c897db73cf4040393084d28981b33ae1a57b4778039",
+        "source": "https://items-images-production.s3.us-west-2.amazonaws.com/files/35fde6af80cb8ae7a5ca99e5647e02ae92354be9/original.jpeg"
+      },
+      {
+        "slug": "always-pursue-gratitude",
+        "color": "amber orange",
+        "sha256": "7ebbdea701bda82d3b8b4e42173327f7fed1302fa403dac34cb38ac87a22de5b",
+        "source": "https://items-images-production.s3.us-west-2.amazonaws.com/files/46f12f8bc3572a420b5a86c36040c15e65040320/original.jpeg"
+      },
+      {
+        "slug": "herbal-vibe",
+        "color": "golden orange",
+        "sha256": "5b8123b93f3ac39b7dbae3304abec6c6cf1724751a0f8910d61d2c613cf9b634",
+        "source": "https://items-images-production.s3.us-west-2.amazonaws.com/files/5ebca636ebba015dabdf1904f078883dbc918b7f/original.jpeg"
+      }
+    ]
+  }
+}
