@@ -1,0 +1,24 @@
+(node:7080) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/custom-inventory.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ catalog sync cannot restore a paid debit between discovery and write, including replay (24.072116ms)
+✔ webhook invalidation between discovery and write stays unavailable (4.475615ms)
+✔ catalog identity change invalidates evidence without overwriting a concurrent debit (2.678ms)
+✔ concurrent identity or archive change is rejected, never silently reverted (8.586154ms)
+✔ insert-only initialization cannot overwrite a row inserted after discovery (2.3075ms)
+✔ fresh catalog row stays unknown and default sync retains omitted history (2.653269ms)
+✔ same identity in a different variation order preserves concurrent verification (2.799885ms)
+✔ missing legacy identity and reactivated rows require fresh verification (2.780807ms)
+✔ prune is explicit, archives without deleting history, and rejects an empty feed (9.286807ms)
+✔ write failure propagates without publishing a successful reconciliation event (2.907654ms)
+✔ payment read boundary aggregates duplicate lines and denies unsafe evidence (3.215923ms)
+✔ known release blocker: two last-unit admissions are reads, not reservations (2.633231ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 733.406615

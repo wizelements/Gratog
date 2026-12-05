@@ -9,7 +9,13 @@ function fakeDb(existing: any[] = []) {
       toArray: async () => existing,
       project: () => ({ toArray: async () => existing }),
     })),
-    bulkWrite: vi.fn(async (operations: any[]) => { writes.push(...operations); return {}; }),
+    bulkWrite: vi.fn(async (operations: any[]) => {
+      writes.push(...operations);
+      return {
+        matchedCount: operations.filter(op => !op.updateOne.upsert).length,
+        upsertedCount: operations.filter(op => op.updateOne.upsert).length,
+      };
+    }),
     deleteMany: vi.fn(async (filter: any) => { deletes.push(filter); return { deletedCount: 0 }; }),
   };
   const inventory_events = { insertOne: vi.fn(async () => ({})) };
@@ -29,9 +35,9 @@ describe('inventory catalog reconciliation must not invent checkout stock', () =
     await syncInventoryWithCatalog(db, [sample]);
     expect(writes).toHaveLength(1);
     const update = writes[0].updateOne.update;
-    expect(update.$set.currentStock).toBeNull();
-    expect(update.$set.stockSource).toBe('unverified');
-    expect(update.$set.stockVerifiedAt).toBeNull();
+    expect(update.$setOnInsert.currentStock).toBeNull();
+    expect(update.$setOnInsert.stockSource).toBe('unverified');
+    expect(update.$setOnInsert.stockVerifiedAt).toBeNull();
     expect(deletes).toHaveLength(0);
   });
   it('invalidates old verification when a catalog variation ID changes', async () => {
@@ -40,7 +46,7 @@ describe('inventory catalog reconciliation must not invent checkout stock', () =
       currentStock: 12, stockSource: 'square_inventory_rest', stockVerifiedAt: new Date().toISOString(),
     }]);
     await syncInventoryWithCatalog(db, [sample]);
-    expect(writes[0].updateOne.update.$set.currentStock).toBe(12);
+    expect(writes[0].updateOne.update.$set).not.toHaveProperty('currentStock');
     expect(writes[0].updateOne.update.$set.stockVerifiedAt).toBeNull();
     expect(writes[0].updateOne.update.$set.stockSource).toBe('unverified');
   });

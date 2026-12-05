@@ -1,0 +1,43 @@
+(node:7629) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/custom-inventory.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ catalog sync cannot restore a paid debit between discovery and write, including replay (31.902923ms)
+✔ webhook invalidation between discovery and write stays unavailable (6.897808ms)
+✔ catalog identity change invalidates evidence without overwriting a concurrent debit (3.507577ms)
+✔ concurrent identity or archive change is rejected, never silently reverted (11.388846ms)
+✔ insert-only initialization cannot overwrite a row inserted after discovery (2.861346ms)
+✔ fresh catalog row stays unknown and default sync retains omitted history (3.743077ms)
+✔ same identity in a different variation order preserves concurrent verification (3.356346ms)
+✔ missing legacy identity and reactivated rows require fresh verification (3.699346ms)
+✔ prune is explicit, archives without deleting history, and rejects an empty feed (8.917462ms)
+✔ write failure propagates without publishing a successful reconciliation event (3.188347ms)
+✖ payment read boundary aggregates duplicate lines and denies unsafe evidence (8.612384ms)
+✔ known release blocker: two last-unit admissions are reads, not reservations (2.968231ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 882.513499
+
+✖ failing tests:
+
+test at tests/release/catalog-sync-boundaries.node.mjs:121:1
+✖ payment read boundary aggregates duplicate lines and denies unsafe evidence (8.612384ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:129:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

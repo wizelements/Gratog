@@ -17,6 +17,16 @@ jobs:
     name: Independent Linux Release Checks
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -51,7 +61,12 @@ jobs:
         run: node --test tests/release/release-automation-fail-closed.test.mjs
 
       - name: Deterministic Square readback and variation admission
-        run: node --experimental-strip-types --test tests/release/square-inventory-readback.node.mjs tests/release/square-merchant-guard.node.mjs
+        run: node --experimental-strip-types --test tests/release/square-inventory-readback.node.mjs tests/release/square-merchant-guard.node.mjs tests/release/catalog-sync-boundaries.node.mjs
+
+      - name: Catalog sync boundaries against disposable MongoDB
+        env:
+          CATALOG_SYNC_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+        run: node --test tests/release/catalog-sync-boundaries.node.mjs
 
       - name: Verify deploy safety
         run: scripts/gratog-deploy-guard.sh --target production --dry-run
@@ -96,6 +111,8 @@ jobs:
             ref: process.env.REF_NAME,
             checks: [
               'gate-negative-controls',
+              'square-readback-and-catalog-fixtures',
+              'catalog-sync-disposable-mongodb',
               'deploy-guard-dry-run',
               'typescript',
               'targeted-closure-eslint',

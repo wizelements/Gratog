@@ -1,0 +1,146 @@
+(node:6817) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/lib/custom-inventory.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ catalog sync cannot restore a paid debit between discovery and write, including replay (29.393423ms)
+✖ webhook invalidation between discovery and write stays unavailable (25.970115ms)
+✖ catalog identity change invalidates evidence without overwriting a concurrent debit (3.576577ms)
+✖ concurrent identity or archive change is rejected, never silently reverted (5.170654ms)
+✖ insert-only initialization cannot overwrite a row inserted after discovery (3.419961ms)
+✔ fresh catalog row stays unknown and default sync retains omitted history (4.478038ms)
+✖ same identity in a different variation order preserves concurrent verification (3.429384ms)
+✖ missing legacy identity and reactivated rows require fresh verification (5.739962ms)
+✔ prune is explicit, archives without deleting history, and rejects an empty feed (5.552077ms)
+✔ write failure propagates without publishing a successful reconciliation event (3.709193ms)
+✔ payment read boundary aggregates duplicate lines and denies unsafe evidence (12.736538ms)
+✔ known release blocker: two last-unit admissions are reads, not reservations (3.297769ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 5
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 986.49173
+
+✖ failing tests:
+
+test at tests/release/catalog-sync-boundaries.node.mjs:14:1
+✖ catalog sync cannot restore a paid debit between discovery and write, including replay (29.393423ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  2 !== 1
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:19:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/catalog-sync-boundaries.node.mjs:25:1
+✖ webhook invalidation between discovery and write stays unavailable (25.970115ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 2026-12-05T13:12:25.159Z
+  - null
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:31:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2026-12-05T13:12:25.159Z,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/catalog-sync-boundaries.node.mjs:36:1
+✖ catalog identity change invalidates evidence without overwriting a concurrent debit (3.576577ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  2 !== 1
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:41:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/catalog-sync-boundaries.node.mjs:47:1
+✖ concurrent identity or archive change is rejected, never silently reverted (5.170654ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:51:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /CATALOG_INVENTORY_CONFLICT_RETRY/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/release/catalog-sync-boundaries.node.mjs:59:1
+✖ insert-only initialization cannot overwrite a row inserted after discovery (3.419961ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+
+  null !== 1
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:66:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 1,
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/catalog-sync-boundaries.node.mjs:81:1
+✖ same identity in a different variation order preserves concurrent verification (3.429384ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  2 !== 1
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:88:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/release/catalog-sync-boundaries.node.mjs:92:1
+✖ missing legacy identity and reactivated rows require fresh verification (5.739962ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 2026-12-05T13:12:25.209Z
+  - null
+
+      at TestContext.<anonymous> (file:///data/data/com.termux/files/home/opee-missions/portfolio-20261205/01-gratog/gratog-recovery/tests/release/catalog-sync-boundaries.node.mjs:99:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 2026-12-05T13:12:25.209Z,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
