@@ -52,6 +52,7 @@
     "types/**/*.d.ts"
   ],
   "exclude": [
+    "apps/live-menu",
     "node_modules",
     ".next/types/validator.ts",
     "archive",
