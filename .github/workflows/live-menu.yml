@@ -1,0 +1,40 @@
+name: Live menu — Cloudflare build and synchronization
+on:
+  push:
+    branches: ['feat/linked-tasting-menu-*']
+    paths:
+      [
+        'apps/live-menu/**',
+        'data/products.ts',
+        'lib/merchant-pricing.ts',
+        'lib/product-assets.ts',
+        '.github/workflows/live-menu.yml',
+      ]
+  pull_request:
+    paths:
+      [
+        'apps/live-menu/**',
+        'data/products.ts',
+        'lib/merchant-pricing.ts',
+        'lib/product-assets.ts',
+        '.github/workflows/live-menu.yml',
+      ]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/live-menu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/live-menu/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:live

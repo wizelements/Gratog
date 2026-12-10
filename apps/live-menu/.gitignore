@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.dev.vars.*
+public/products/*.webp
+public/models/*.glb
+test-results/
+*.tsbuildinfo

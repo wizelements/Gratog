@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gratitude-live-menu",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-05-15",
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "durable_objects": { "bindings": [{ "name": "MENU_ROOMS", "class_name": "MenuRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MenuRoom"] }],
+  "routes": [{ "pattern": "gratitude-menu.codewithsolo.com", "custom_domain": true }],
+  "observability": { "enabled": true, "head_sampling_rate": 0.05 },
+}
