@@ -31,8 +31,13 @@ function fixture(){
  return {raw,db,count,order,stock};
 }
 async function hold(f,id='o1'){
- const answer=await reserveTursoCheckoutInventory(f.db,{orderId:id,items:[{productId:'sku',quantity:1}]});
- assert.equal(answer.valid,true);
+ // Reconstruct a pre-migration hold, not a newly authorized product-only sale.
+ const ts=new Date().toISOString();
+ assert.equal(f.raw.prepare('UPDATE inventory SET current_stock=current_stock-1 WHERE product_id=? AND current_stock>=1').run('sku').changes,1);
+ f.raw.prepare("INSERT INTO checkout_stock_claims(order_id,status,items_fingerprint,reserved_at,updated_at) VALUES (?,'reserved',?,?,?)").run(id,JSON.stringify([{productId:'sku',quantity:1}]),ts,ts);
+ f.raw.prepare('INSERT INTO checkout_stock_claim_items VALUES (?,?,?)').run(id,'sku',1);
+ assert.equal(f.raw.prepare('SELECT scope_version FROM checkout_stock_claims WHERE order_id=?').get(id).scope_version,0);
+ assert.equal((await reserveTursoCheckoutInventory(f.db,{orderId:id,items:[{productId:'sku',quantity:1}]})).valid,false);
 }
 test('provider verification, amount and currency are mandatory; no side effects otherwise',async()=>{
  const f=fixture();

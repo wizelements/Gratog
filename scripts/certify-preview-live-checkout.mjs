@@ -88,8 +88,15 @@ const pickupDate=marketDate.toISOString();
    ...body,cart:[{...body.cart[0],quantity:2}]
  },{'Idempotency-Key':receiptKey});
  check('changed cart with same key rejected before Square',forged.status===409);
- const held=await db.get('SELECT status FROM checkout_stock_claims WHERE order_id=?',orderId);
- check('isolated Turso inventory reserved before Square',held?.status==='reserved');
+ const held=await db.get(
+   'SELECT status,scope_version,scope_location_id,payment_key,payment_state FROM checkout_stock_claims WHERE order_id=?',orderId);
+ const scopes=await db.all(
+   'SELECT product_id,variation_id,location_id,quantity,unit_price_cents,merchant_receipt_id,square_readback_id FROM checkout_stock_claim_scopes WHERE order_id=?',orderId);
+ const scope=scopes[0];
+ check('exact variation and location reserved before Square',held?.status==='reserved'&&held.scope_version===1&&
+   held.payment_state==='ready'&&held.payment_key==='pay-'+orderId&&scopes.length===1&&
+   scope.product_id===productId&&scope.variation_id===variationId&&scope.location_id===held.scope_location_id&&
+   scope.quantity===1&&scope.unit_price_cents===1199&&Boolean(scope.merchant_receipt_id)&&Boolean(scope.square_readback_id));
  const paid=await http(preview+'/api/payments','POST',{
    sourceId:'cnon:card-nonce-ok',amountCents:1199,orderId,orderAccessToken:token});
  // Unknown payment response is ambiguous. Never retry using a new key.
@@ -98,12 +105,18 @@ const pickupDate=marketDate.toISOString();
  const paymentId=paid.body.payment.id;
  report.paymentId=paymentId;
  const provider=await square('/v2/payments/'+encodeURIComponent(paymentId));
- check('independent Square Sandbox captured exact amount',provider.ok&&
-   provider.body.payment?.status==='COMPLETED'&&
-   Number(provider.body.payment?.amount_money?.amount)===1199&&
-   provider.body.payment?.amount_money?.currency==='USD');
- const recorded=await db.get('SELECT payment_status,amount_paid_cents FROM orders WHERE id=?',orderId);
- check('Turso marks order paid exactly once',recorded?.payment_status==='paid'&&Number(recorded.amount_paid_cents)===1199);
+ const capturedPayment=provider.body.payment;
+ const recorded=await db.get('SELECT payment_status,amount_paid_cents,square_order_id FROM orders WHERE id=?',orderId);
+ check('independent Square Sandbox capture matches the original order and attempt',provider.ok&&
+   capturedPayment?.id===paymentId&&capturedPayment.status==='COMPLETED'&&capturedPayment.order_id===recorded?.square_order_id&&
+   capturedPayment.reference_id===orderId&&capturedPayment.location_id===scope.location_id&&
+   capturedPayment.note==='TOG scope payment:'+held.payment_key&&
+   Number(capturedPayment.amount_money?.amount)===1199&&capturedPayment.amount_money?.currency==='USD');
+ const settled=await db.get('SELECT status,payment_key,payment_state FROM checkout_stock_claims WHERE order_id=?',orderId);
+ const payments=await db.get("SELECT COUNT(*) AS n FROM payments WHERE order_id=? AND status='COMPLETED'",orderId);
+ check('Turso settles the original scoped hold and records one capture',recorded?.payment_status==='paid'&&
+   Number(recorded.amount_paid_cents)===1199&&settled?.status==='committed'&&
+   settled.payment_key===held.payment_key&&settled.payment_state==='completed'&&Number(payments?.n)===1);
  const outbox=await eventually(async()=>{
    const rows=await db.all('SELECT kind,status,provider_message_id FROM checkout_notification_outbox WHERE order_id=?',orderId);
    return rows.length===2&&rows.every(x=>x.status==='sent'&&x.provider_message_id)?rows:null;

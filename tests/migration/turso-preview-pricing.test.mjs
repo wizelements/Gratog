@@ -23,7 +23,7 @@ test('branch/production isolation is exact',()=>{
   ])assert.throws(()=>assertTursoPreviewEnvironment({...env,...changed}),TursoPreviewRefusal);
 });
 const strawberry={id:'DDM6ISOPLK3ZKP6JAVV36BQU',name:'Calm Waters',active:1,
-  variation_id:'3YUSTFWEJBWIXDCVBIT2DNGN',
+  variation_id:'3YUSTFWEJBWIXDCVBIT2DNGN',square_variation_id:'3YUSTFWEJBWIXDCVBIT2DNGN',
   variation_name:'Regular',price_cents:1199,currency:'USD',variation_active:1,
   current_stock:20,stock_active:1};
 const basket={cart:[{productId:strawberry.id,variationId:strawberry.variation_id,quantity:2,price:0}],

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {priceTursoPreviewCart,tursoPreviewSelected,readTursoSandboxCatalogStatus} from '../../lib/checkout/turso-preview-runtime.mjs';
+const sandboxLocation='LYSFJ7XXCPQG5';
 const offers=[
  ['DDM6ISOPLK3ZKP6JAVV36BQU','3YUSTFWEJBWIXDCVBIT2DNGN','Calm Waters'],
  ['V3EOGQA2DTWBN4EEC3TWZURN','BVBOOMCBBSAWKK4ZP42JGLOV','SuppleMint'],
@@ -14,8 +15,14 @@ const body=(p,v)=>({cart:[{productId:p,variationId:v,quantity:1}],fulfillmentTyp
 test('all six exact merchant Sandbox identities use the approved price and require actual native stock',async()=>{
  for(const[p,v,name]of offers){
   const record={id:p,name,active:1,variation_id:v,variation_name:'16 oz',price_cents:1199,
-   currency:'USD',variation_active:1,current_stock:1,stock_active:1};
-  const db={get:async(sql,pid,vid)=>{assert.equal(pid,p);assert.equal(vid,v);return record}};
+   currency:'USD',variation_active:1,square_variation_id:v,current_stock:1,stock_active:1};
+  const db={get:async(sql,location,pid,vid)=>{
+   assert.match(sql,/checkout_inventory_scopes/);
+   assert.equal(location,sandboxLocation);
+   assert.equal(pid,p);
+   assert.equal(vid,v);
+   return record;
+  }};
   assert.equal((await priceTursoPreviewCart(db,body(p,v))).totalCents,1199);
   record.current_stock=0;
   await assert.rejects(()=>priceTursoPreviewCart(db,body(p,v)),{code:'TURSO_ITEM_UNAVAILABLE_OR_CATALOG_MISMATCH'});
@@ -35,8 +42,12 @@ assert.equal(tursoPreviewSelected({VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF
 });
 
 test('read-only catalog readiness requires all six exact offers and preserves zero stock',async()=>{
- const records=new Map(offers.map(([p,v,name])=>[p+':'+v,{name,active:1,price_cents:1199,currency:'USD',variation_active:1,current_stock:0,stock_active:1}]));
- const db={get:async(sql,p,v)=>records.get(p+':'+v)};
+ const records=new Map(offers.map(([p,v,name])=>[p+':'+v,{name,active:1,price_cents:1199,currency:'USD',variation_active:1,square_variation_id:v,current_stock:0,stock_active:1}]));
+ const db={get:async(sql,location,p,v)=>{
+  assert.match(sql,/checkout_inventory_scopes/);
+  assert.equal(location,sandboxLocation);
+  return records.get(p+':'+v);
+ }};
  assert.deepEqual(await readTursoSandboxCatalogStatus(db),{catalogVerified:true,expectedProducts:6,verifiedProducts:6,stockedProducts:0});
  records.get(offers[0][0]+':'+offers[0][1]).price_cents=1000;
  assert.equal((await readTursoSandboxCatalogStatus(db)).catalogVerified,false);
