@@ -92,6 +92,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
+         <meta name="business-profile-verification" content="Am4FOsnZ4l4xzUwatpKMhK-0Vz-BqBxmJgvIkqUTK0U" />
          {/* PWA & App Manifest */}
          <link rel="manifest" href="/manifest.json" />
          <meta name="theme-color" content="#1f2937" />
