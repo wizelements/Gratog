@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/accordion';
 import { track } from '@/utils/analytics';
 import { getActiveMarketPickups } from '@/data/markets';
+import { getPublicMarketDirections } from './serenbe-directions';
 
 const DAY_LABELS: Record<number, string> = {
   0: 'Sunday',
@@ -131,10 +132,6 @@ const FAQ_ITEMS = [
   },
 ];
 
-function getFullAddress(market: PublicMarket) {
-  return market.addressLine || `${market.address}, ${market.city}, ${market.state} ${market.zip}`;
-}
-
 function getNextMarketLabel(market: PublicMarket) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -179,8 +176,7 @@ function MarketCard({ market }: { market: PublicMarket }) {
   useEffect(() => {
     setNextMarketLabel(getNextMarketLabel(market));
   }, [market.dayOfWeek, market.recurrence]);
-  const fullAddress = getFullAddress(market);
-  const mapsUrl = market.mapsUrl || `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
+  const { address: fullAddress, mapsUrl } = getPublicMarketDirections(market);
 
   return (
     <article id={market.id} className="flex h-full scroll-mt-24 flex-col rounded-[1.75rem] border border-emerald-900/10 bg-white p-5 shadow-sm shadow-emerald-950/5 transition duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-950/10">
