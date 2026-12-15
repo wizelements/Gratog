@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "note": "Synthetic bottled-unit counts; no merchant data or credentials.",
+  "cases": [
+    {
+      "name": "offsets must choose the latest instant, not the largest text",
+      "rows": [
+        {"quantity": "8", "calculated_at": "2026-12-05T11:30:00+02:00"},
+        {"quantity": "0", "calculated_at": "2026-12-05T10:00:00Z"}
+      ],
+      "expected": {"quantity": 0, "countStatus": "reported", "calculatedAt": "2026-12-05T10:00:00.000000000Z"}
+    },
+    {
+      "name": "equivalent timestamp conflict cannot sell the last unit",
+      "rows": [
+        {"quantity": "1", "calculated_at": "2026-12-05T12:00:00+02:00"},
+        {"quantity": "0", "calculated_at": "2026-12-05T10:00:00Z"},
+        {"quantity": "1", "calculated_at": "2026-12-05T10:00:00.000Z"}
+      ],
+      "expected": {"quantity": null, "countStatus": "conflict", "calculatedAt": "2026-12-05T10:00:00.000000000Z"}
+    },
+    {
+      "name": "nanoseconds preserve provider ordering below JavaScript milliseconds",
+      "rows": [
+        {"quantity": "9", "calculated_at": "2026-12-05T10:00:00.100000001Z"},
+        {"quantity": "0", "calculated_at": "2026-12-05T10:00:00.100000002Z"}
+      ],
+      "expected": {"quantity": 0, "countStatus": "reported", "calculatedAt": "2026-12-05T10:00:00.100000002Z"}
+    },
+    {
+      "name": "a strictly later count supersedes an earlier conflict",
+      "rows": [
+        {"quantity": "7", "calculated_at": "2026-12-05T10:00:00Z"},
+        {"quantity": "4", "calculated_at": "2026-12-05T10:00:00Z"},
+        {"quantity": "0", "calculated_at": "2026-12-05T10:00:01Z"}
+      ],
+      "expected": {"quantity": 0, "countStatus": "reported", "calculatedAt": "2026-12-05T10:00:01.000000000Z"}
+    },
+    {
+      "name": "invalid undated counts cannot be ordered against positive counts",
+      "rows": [
+        {"quantity": "1", "calculated_at": "2026-12-05T10:00:00Z"},
+        {"quantity": "0", "calculated_at": "not-a-date"}
+      ],
+      "expected": {"quantity": null, "countStatus": "invalid", "calculatedAt": null}
+    }
+  ]
+}

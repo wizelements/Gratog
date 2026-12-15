@@ -9,7 +9,8 @@ describe('Catalog sync never destroys merchant inventory or exposes QA catalog r
   function makeInventoryDb() {
     const inventory = {
       find: vi.fn(() => ({ toArray: async () => [] })),
-      bulkWrite: vi.fn(async () => ({ modifiedCount: 1 })),
+      bulkWrite: vi.fn(async () => ({ modifiedCount: 1, upsertedCount: 1 })),
+      updateMany: vi.fn(async () => ({ modifiedCount: 0 })),
       deleteMany: vi.fn(async () => ({ deletedCount: 0 })),
     };
     const events = { insertOne: vi.fn(async () => ({})) };
@@ -36,12 +37,13 @@ describe('Catalog sync never destroys merchant inventory or exposes QA catalog r
     await syncInventoryWithCatalog(db as any, [{ id: 'square-item', name: 'Drink' }], {
       source: 'square_catalog_sync', pruneMissing: true,
     });
-    expect(inventory.deleteMany).toHaveBeenCalledTimes(1);
-    expect(inventory.deleteMany).toHaveBeenCalledWith({
+    expect(inventory.deleteMany).not.toHaveBeenCalled();
+    expect(inventory.updateMany).toHaveBeenCalledTimes(1);
+    expect(inventory.updateMany).toHaveBeenCalledWith({
       source: 'square_catalog_sync',
       productId: { $nin: ['square-item'] },
       reservedUntil: { $exists: false },
-    });
+    }, { $set: expect.objectContaining({ isActive: false, stockVerifiedAt: null }) });
   });
 
   it('permanently excludes isolated certification products before any shopper filter is applied', async () => {

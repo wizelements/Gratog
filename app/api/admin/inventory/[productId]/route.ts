@@ -293,7 +293,8 @@ export const PUT = withAdminMiddlewareWithContext(
           $set: {
             currentStock: newStock,
             stockVerified: true,
-            stockSource: 'merchant_admin',
+            stockSource: 'merchant_physical_count',
+            stockVerifiedAt: now,
             lastVerifiedAt: now,
             verifiedBy: request.admin.email,
             updatedAt: now,

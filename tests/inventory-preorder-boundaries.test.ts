@@ -7,9 +7,9 @@ const db = {
     find: () => ({
       project: () => ({
         toArray: async () => [
-          { productId: 'OUT', currentStock: 0, stockVerified: true },
-          { productId: 'OPTIN', currentStock: -2, stockVerified: true },
-          { productId: 'READY', currentStock: 3, stockVerified: true },
+          { productId: 'OUT', currentStock: 0, stockVerified: true, stockSource: 'merchant_physical_count', stockVerifiedAt: new Date() },
+          { productId: 'OPTIN', currentStock: -2, stockVerified: true, stockSource: 'merchant_physical_count', stockVerifiedAt: new Date() },
+          { productId: 'READY', currentStock: 3, stockVerified: true, stockSource: 'merchant_physical_count', stockVerifiedAt: new Date() },
         ],
       }),
     }),
@@ -44,7 +44,8 @@ describe('merchant-controlled preorders', () => {
     }]);
     expect(item.inStock).toBe(false);
     expect(item.checkoutReady).toBe(false);
-    expect(item.stock).toBe(0);
+    expect(item.stock).toBeNull();
+    expect(item.inventoryVerified).toBe(false);
   });
 
   it('does not convert a missing-inventory sold-out item into an automatic preorder', async () => {

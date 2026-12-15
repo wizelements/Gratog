@@ -194,7 +194,7 @@ export default function HomePageClient({
             <p className="mt-4 text-base leading-7 text-stone-700">Meet two of our small-batch favorites and explore the details behind each bottle.</p>
             <Link href="/catalog" className="mt-5 inline-flex min-h-11 items-center font-semibold text-emerald-900 underline underline-offset-4">Explore the full menu <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
           </div>
-          <TastingCounter />
+          <TastingCounter published={initialFeaturedProducts} />
         </div>
       </section>
 
