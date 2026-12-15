@@ -65,6 +65,9 @@ export default function ReviewAndPay({
   const orderRequestInFlight = useRef(false);
   const activeOrderSnapshot = useRef<string | null>(null);
   const currentCheckoutSnapshot = JSON.stringify({ cart, contact, fulfillment, tip, couponCode });
+  const [consentSnapshot, setConsentSnapshot] = useState<string | null>(null);
+  const requiresPreorderConsent = cart.some(item => item.isPreorder);
+  const preorderAcknowledged = requiresPreorderConsent && consentSnapshot === currentCheckoutSnapshot;
   const [orderAccessToken, setOrderAccessToken] = useState<string | null>(null);
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -94,6 +97,14 @@ export default function ReviewAndPay({
         code: 'PREORDER_PICKUP_REQUIRED',
         error: 'Preorder items must be picked up at a selected market.',
       };
+    }
+
+    if (requiresPreorderConsent && !preorderAcknowledged) {
+      return { valid: false, code: 'PREORDER_ACKNOWLEDGEMENT_REQUIRED',
+        error: 'Confirm the preorder terms before payment.' };
+    }
+    if (cart.some(item => item.marketExclusive) && fulfillment.pickup?.locationId !== 'serenbe') {
+      return { valid: false, code: 'MARKET_PICKUP_REQUIRED', error: 'Select Serenbe for market-only items.' };
     }
 
     if (fulfillment.type === 'pickup') {
@@ -166,7 +177,7 @@ export default function ReviewAndPay({
 
     return { valid: true };
   }, [
-    hasPreorderItems,
+    hasPreorderItems, cart, requiresPreorderConsent, preorderAcknowledged,
     fulfillment.type,
     fulfillment.pickup?.locationId,
     fulfillment.pickup?.date,
@@ -234,7 +245,8 @@ export default function ReviewAndPay({
         tip,
         couponCode,
         totals.couponDiscount, // couponDiscount is already in dollars from totalsAdapter
-        totals.deliveryFee
+        totals.deliveryFee,
+        preorderAcknowledged
       );
       
       const paymentState = String(orderResponse.order.paymentStatus || '').toUpperCase();
@@ -519,9 +531,15 @@ export default function ReviewAndPay({
                   <div>
                     <h4 className="font-medium text-amber-800">Preorder items in your cart</h4>
                     <p className="text-sm text-amber-700 mt-1">
-                      These items will be freshly prepared for your selected pickup date. 
-                      We&apos;ll email your confirmation and any available order updates.
+                      These items are for market pickup on the selected date.
                     </p>
+                    {requiresPreorderConsent && (
+                      <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm text-amber-950">
+                        <input type="checkbox" checked={preorderAcknowledged} className="mt-0.5 h-5 w-5"
+                          onChange={event => setConsentSnapshot(event.target.checked ? currentCheckoutSnapshot : null)} />
+                        I understand this is a preorder for a future batch and is not guaranteed on-hand stock.
+                      </label>
+                    )}
                   </div>
                 </div>
               </div>

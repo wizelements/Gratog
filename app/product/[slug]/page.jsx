@@ -1,3 +1,6 @@
+import { weeklyDetail } from '@/lib/menus/weekly-read';
+import { counterDrinks } from '@/lib/tasting-counter.mjs';
+import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { UNIFIED_PRODUCTS_COLLECTION } from '@/lib/product-sync-engine';
@@ -40,6 +43,8 @@ async function loadSelectedProduct(slug) {
     if(matches.length>1&&new Set(matches.map(product=>product.id)).size>1)throw Error('TURSO_PRODUCT_REFERENCE_AMBIGUOUS');
     return matches[0]||null;
   }
+  const weekly = await weeklyDetail(slug);
+  if (weekly !== undefined) return weekly;
   const {db}=await connectToDatabase();
   const curatedProduct=getProductBySlugOrId(slug);
   return await findProductBySlug(db,slug)||(curatedProduct?toStorefrontProduct(curatedProduct):null);
@@ -234,7 +239,10 @@ export default async function ProductPage({ params }) {
   
   try {
     const product=await loadSelectedProduct(slug);
-    
+    if (!product && !tursoPreviewSelected() && await weeklyDetail(slug) === null) {
+      return <UnavailableItem />;
+    }
+
     if (!product) {
       console.log(`[Product SSR] Product not found for slug: ${slug}`);
       // Missing products must be 404s, not indexable soft-404 storefront pages.
@@ -245,20 +253,28 @@ export default async function ProductPage({ params }) {
     
     console.log(`[Product SSR] Successfully loaded product: ${serializedProduct.name}`);
     
-    return <main id="product-main"><ProductDetailClient product={serializedProduct} slug={slug} /></main>;
+    const mint = counterDrinks.find(drink => drink.sample === '03');
+    return <main id="product-main">
+      {product.weeklyPick && mint && product.id === mint.itemId && product.variationId === mint.variationId &&
+        <p className="container py-4 font-semibold text-emerald-900">🍃 03 · Mint leaf · {product.name}</p>}
+      <ProductDetailClient product={serializedProduct} slug={slug} />
+    </main>;
     
   } catch (error) {
     // Next.js notFound() raises a special control-flow error; never swallow it.
     if (error?.digest?.startsWith?.('NEXT_HTTP_ERROR_FALLBACK')) throw error;
     if(tursoPreviewSelected())throw error;
     console.error('[Product SSR] Error fetching product:', error);
-    const curatedProduct = getProductBySlugOrId(slug);
-    if (curatedProduct) {
-      return <main id="product-main"><ProductDetailClient product={serializeProductForClient(toStorefrontProduct(curatedProduct))} slug={slug} /></main>;
-    }
-    // No valid product: return an actual 404 rather than a misleading 200.
-    notFound();
+    return <UnavailableItem />;
   }
+}
+
+function UnavailableItem() {
+  return <main id="product-main" className="container space-y-5 py-20">
+    <h1 className="text-3xl font-semibold">This item isn’t available right now.</h1>
+    <p>We can’t confirm it for this week. Your order has not been changed.</p>
+    <Link href="/weekly-menu" className="inline-block rounded-full bg-emerald-950 px-6 py-3 text-white">See this week’s menu</Link>
+  </main>;
 }
 
 // Force dynamic rendering - fetch products at request time

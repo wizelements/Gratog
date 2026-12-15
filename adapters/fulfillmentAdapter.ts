@@ -114,32 +114,27 @@ export function pickupLocations(): PickupLocation[] {
   return PICKUP_LOCATIONS;
 }
 
+const atlantaDay = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric',
+});
+
 /**
  * Get available pickup dates for a location
  * Returns next 4 available market days
  */
 export function marketCalendar(locationId: string): Date[] {
+  if (!PICKUP_LOCATIONS.some(loc => loc.id === locationId)) return [];
+  // Both participating locations offer Saturday pickup. Use future dates
+  // only, as in the isolated checkout. 15:00 UTC stays inside both pickup
+  // windows across the Atlanta daylight saving transition.
+  const parts = atlantaDay.formatToParts(new Date());
+  const part = (name: string) => Number(parts.find(p => p.type === name)?.value);
+  const cursor = new Date(Date.UTC(part('year'), part('month') - 1, part('day'), 15));
   const dates: Date[] = [];
-  const today = new Date();
-  
-  // Get location
-  const location = PICKUP_LOCATIONS.find(loc => loc.id === locationId);
-  if (!location) return dates;
-  
-  // Parse hours to determine available days
-  const availableDays: number[] = [];
-  if (location.hours.includes('Sat')) availableDays.push(6); // Saturday
-  if (location.hours.includes('Sun')) availableDays.push(0); // Sunday
-  
-  // Find next 4 available dates
-  let checkDate = new Date(today);
-  while (dates.length < 4) {
-    if (availableDays.includes(checkDate.getDay())) {
-      dates.push(new Date(checkDate));
-    }
-    checkDate.setDate(checkDate.getDate() + 1);
+  for (let day = 1; day <= 28; day++) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    if (cursor.getUTCDay() === 6) dates.push(new Date(cursor));
   }
-  
   return dates;
 }
 

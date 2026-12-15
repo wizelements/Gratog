@@ -176,7 +176,8 @@ export async function createOrder(
   tip: number = 0,
   couponCode?: string,
   couponDiscountDollars: number = 0,
-  deliveryFeeDollars: number = 0
+  deliveryFeeDollars: number = 0,
+  preorderAcknowledged = false
 ): Promise<OrderResponse> {
   // Client-side validation (fail fast before network call)
   validateContact(contact);
@@ -214,6 +215,8 @@ export async function createOrder(
     
     // Fulfillment type
     fulfillmentType: fulfillment.type,
+    preorderAcknowledged,
+    preorderTermsVersion: preorderAcknowledged === true ? '2026-10-31' : null,
     
     // Optional fields
     couponCode: couponCode?.trim() || undefined,

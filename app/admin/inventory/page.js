@@ -17,9 +17,11 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Minus, AlertTriangle, CheckCircle } from 'lucide-react';
+import { Plus, Minus, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import Image from 'next/image';
+
+const hasBalance = row => row?.provider === 'turso' || row?.stockVerified === true;
 
 export default function InventoryPage() {
   const [products, setProducts] = useState([]);
@@ -40,7 +42,8 @@ export default function InventoryPage() {
       const response = await adminFetch('/api/admin/inventory');
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const data = await response.json();
-      setProducts(data.products || []);
+      if (!['turso', 'mongodb'].includes(data.source) || !Array.isArray(data.products)) throw new Error('Invalid inventory');
+      setProducts(data.products.map(row => ({ ...row, provider: data.source })));
       setLoadError('');
     } catch (error) {
       logger.error('Admin', 'Failed to fetch products', error);
@@ -51,9 +54,10 @@ export default function InventoryPage() {
   };
 
   const handleAdjustStock = async () => {
-    if (!adjustingProduct || adjustment === '') return;
+    if (!adjustingProduct || adjustment === '' || !adjustmentKey || isSubmitting || loadError) return;
     const count = Number(adjustment);
-    const firstVerification = adjustingProduct.stockVerified !== true;
+    const sql = adjustingProduct.provider === 'turso';
+    const firstVerification = !sql && adjustingProduct.stockVerified !== true;
     if (!Number.isSafeInteger(count) ||
         (firstVerification ? count < 0 || count > 1000000 : count === 0) ||
         (firstVerification && reason.trim().length < 8)) {
@@ -65,17 +69,20 @@ export default function InventoryPage() {
 
     setIsSubmitting(true);
     try {
-      const response = await adminFetch(`/api/admin/inventory/${adjustingProduct.id}`, {
+      const response = await adminFetch(`/api/admin/inventory/${encodeURIComponent(adjustingProduct.id)}`, {
         method: firstVerification ? 'PUT' : 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': adjustmentKey,
+          'X-Inventory-Provider': adjustingProduct.provider,
+          ...(!sql && { 'X-Inventory-Revision': adjustingProduct.balanceRevision }) },
         body: firstVerification
           ? JSON.stringify({ currentStock: count, reason: reason.trim() })
-          : JSON.stringify({ adjustment: count, reason: reason || 'Manual adjustment' })
+          : JSON.stringify({ adjustment: count, reason: reason || 'Manual adjustment',
+              ...(sql && { expectedVersion: adjustingProduct.version }) })
       });
 
       const data = await response.json();
 
-      if (response.ok) {
+      if (response.ok && data.success === true) {
         toast.success(firstVerification
           ? `Physical stock verified: ${data.currentStock} units`
           : `Stock updated: ${data.newStock} units`);
@@ -87,20 +94,21 @@ export default function InventoryPage() {
       } else {
         toast.error(data.error || 'Failed to update stock');
         if (response.status === 409) {
+          setAdjustmentKey(null);
           setAdjustingProduct(null);
           fetchProducts();
         }
       }
-    } catch (error) {
-      toast.error('Failed to update stock');
+    } catch {
+      toast.error('Check the saved count before retrying.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const lowStockProducts = products.filter(p => p.stockVerified === true && p.stock > 0 && p.stock <= p.lowStockThreshold);
-  const outOfStockProducts = products.filter(p => p.stockVerified === true && p.stock === 0);
-  const unverifiedProducts = products.filter(p => p.stockVerified !== true);
+  const lowStockProducts = products.filter(p => hasBalance(p) && p.stock > 0 && p.stock <= p.lowStockThreshold);
+  const outOfStockProducts = products.filter(p => hasBalance(p) && p.stock === 0);
+  const unverifiedProducts = products.filter(p => p.provider === 'mongodb' && p.stockVerified !== true);
 
   return (
     <div className="space-y-6">
@@ -108,7 +116,9 @@ export default function InventoryPage() {
       <div>
         <h1 className="text-3xl font-bold">Inventory Management</h1>
         <p className="text-muted-foreground mt-1">
-          Verify physical counts before admitting checkout. Old catalog estimates do not count as stock.
+          {products[0]?.provider === 'turso'
+            ? 'Versioned balances only. Adjustments do not verify physical counts or approve checkout.'
+            : 'Verify physical counts before admitting checkout. Old catalog estimates do not count as stock.'}
         </p>
         {unverifiedProducts.length > 0 && (
           <p className="text-sm text-amber-700 mt-2" role="status">
@@ -196,14 +206,14 @@ export default function InventoryPage() {
                   <div className="flex items-center gap-4">
                     <div className="text-right">
                       <div className="text-2xl font-bold">
-                        {product.stockVerified === true ? product.stock : '—'}
+                        {hasBalance(product) ? product.stock : '—'}
                       </div>
                       <div className="text-xs text-muted-foreground">units</div>
                     </div>
 
                     <Badge
                       variant={
-                        product.stockVerified !== true
+                        !hasBalance(product)
                           ? 'outline'
                           : product.stock === 0
                           ? 'destructive'
@@ -212,7 +222,7 @@ export default function InventoryPage() {
                           : 'secondary'
                       }
                       className={
-                        product.stockVerified !== true
+                        !hasBalance(product)
                           ? ''
                           : product.stock === 0
                           ? ''
@@ -221,7 +231,7 @@ export default function InventoryPage() {
                           : 'bg-green-600'
                       }
                     >
-                      {product.stockVerified !== true ? 'Count Unverified'
+                      {!hasBalance(product) ? 'Count Unverified'
                         : product.stock === 0 ? 'Out of Stock'
                         : product.stock <= product.lowStockThreshold ? 'Low Stock' : 'In Stock'}
                     </Badge>
@@ -229,6 +239,9 @@ export default function InventoryPage() {
                     <Dialog>
                       <DialogTrigger asChild>
                         <Button
+                          disabled={product.isActive === false || (product.provider === 'turso'
+                            ? !Number.isSafeInteger(product.version) || product.requiresReconciliation
+                            : !product.balanceRevision)}
                           variant="outline"
                           size="sm"
                           onClick={() => {
@@ -238,29 +251,29 @@ export default function InventoryPage() {
                             setAdjustmentKey(crypto.randomUUID());
                           }}
                         >
-                          {product.stockVerified === true ? 'Adjust' : 'Verify Count'}
+                          {hasBalance(product) ? 'Adjust' : 'Verify Count'}
                         </Button>
                       </DialogTrigger>
                       <DialogContent>
                         <DialogHeader>
                           <DialogTitle>
-                            {adjustingProduct?.stockVerified === true ? 'Adjust Stock' : 'Verify Physical Count'} - {product.name}
+                            {hasBalance(adjustingProduct) ? 'Adjust Stock' : 'Verify Physical Count'} - {product.name}
                           </DialogTitle>
                         </DialogHeader>
                         <div className="space-y-4">
                           <div>
                             <Label>Current Stock</Label>
                             <div className="text-2xl font-bold mt-1">
-                              {product.stockVerified === true ? `${product.stock} units` : 'Unverified'}
+                              {hasBalance(product) ? `${product.stock} units` : 'Unverified'}
                             </div>
                           </div>
 
                           <div className="space-y-2">
                             <Label htmlFor="adjustment">
-                              {product.stockVerified === true ? 'Adjustment Amount' : 'Absolute physical count'}
+                              {hasBalance(product) ? 'Adjustment Amount' : 'Absolute physical count'}
                             </Label>
                             <div className="flex gap-2">
-                              {product.stockVerified === true && <Button
+                              {hasBalance(product) && <Button
                                 type="button"
                                 variant="outline"
                                 onClick={() => { setAdjustment(prev => String((Number(prev) || 0) - 10)); setAdjustmentKey(crypto.randomUUID()); }}
@@ -271,15 +284,14 @@ export default function InventoryPage() {
                               <Input
                                 id="adjustment"
                                 type="number"
-                                placeholder={product.stockVerified === true ? 'e.g. +10 or -5' : 'Counted units'}
-                                min={product.stockVerified === true ? undefined : 0}
+                                placeholder={hasBalance(product) ? 'e.g. +10 or -5' : 'Counted units'}
+                                min={hasBalance(product) ? undefined : 0}
                                 step="1"
                                 value={adjustment}
-                                step="1"
                                 onChange={(e) => { setAdjustment(e.target.value); setAdjustmentKey(crypto.randomUUID()); }}
                                 className="text-center text-lg font-bold"
                               />
-                              {product.stockVerified === true && <Button
+                              {hasBalance(product) && <Button
                                 type="button"
                                 variant="outline"
                                 onClick={() => { setAdjustment(prev => String((Number(prev) || 0) + 10)); setAdjustmentKey(crypto.randomUUID()); }}
@@ -289,7 +301,7 @@ export default function InventoryPage() {
                               </Button>}
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              {product.stockVerified === true
+                              {hasBalance(product)
                                 ? 'Use positive numbers to add stock, negative to remove.'
                                 : 'Enter the independently counted quantity; do not use the previous estimated balance.'}
                             </p>
@@ -297,7 +309,7 @@ export default function InventoryPage() {
 
                           <div className="space-y-2">
                             <Label htmlFor="reason">
-                              {product.stockVerified === true ? 'Reason (optional)' : 'Count evidence / reason (required)'}
+                              {hasBalance(product) ? 'Reason (optional)' : 'Count evidence / reason (required)'}
                             </Label>
                             <Input
                               id="reason"
@@ -312,7 +324,7 @@ export default function InventoryPage() {
                               <p className="text-sm font-medium">
                                 New stock will be:{' '}
                                 <span className="text-lg font-bold text-[#D4AF37]">
-                                  {product.stockVerified === true
+                                  {hasBalance(product)
                                     ? product.stock + Number(adjustment || 0)
                                     : Number(adjustment || 0)} units
                                 </span>
@@ -325,7 +337,7 @@ export default function InventoryPage() {
                             className="w-full bg-[#D4AF37] hover:bg-[#B8941F]"
                             disabled={!adjustment || !adjustmentKey || isSubmitting || Boolean(loadError)}
                           >
-                            {isSubmitting ? 'Updating...' : product.stockVerified === true
+                            {isSubmitting ? 'Updating...' : hasBalance(product)
                               ? 'Update Stock' : 'Verify Actual Count'}
                           </Button>
                         </div>

@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect, useCallback } from 'react';
+import WeeklyEditor from '@/components/weekly-menu/WeeklyEditor';
 import { adminFetch } from '@/lib/admin-fetch';
 import { logger } from '@/lib/logger';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -330,17 +331,18 @@ export default function MenusPage() {
 
   return (
     <div className="space-y-6">
+      <WeeklyEditor />
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Menus</h1>
+          <h1 className="text-3xl font-bold">Menu artwork</h1>
           <p className="text-muted-foreground mt-1">
-            Manage your weekly menus – {menus.length} total
+            Manage display images separately – {menus.length} total
           </p>
         </div>
         <Button onClick={handleOpenCreate}>
           <Plus className="mr-2 h-4 w-4" />
-          Create Menu
+          Create artwork
         </Button>
       </div>
 
@@ -379,7 +381,7 @@ export default function MenusPage() {
             {!searchQuery && menus.length === 0 && (
               <Button onClick={handleOpenCreate}>
                 <Plus className="mr-2 h-4 w-4" />
-                Create Menu
+                Create artwork
               </Button>
             )}
           </CardContent>

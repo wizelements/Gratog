@@ -204,7 +204,7 @@ async function navigationStrategy(event, request) {
 
     return await networkFirstStrategy(request, { timeoutMs: 12000 });
   } catch {
-    const cached = await caches.match(request);
+    const cached = shouldCacheRuntimeRequest(new URL(request.url)) ? await caches.match(request) : null;
     if (cached) {
       return cached;
     }
@@ -239,7 +239,7 @@ async function networkFirstStrategy(request, options = {}) {
     return response;
   } catch (error) {
     console.log('[SW] Network failed, checking cache:', request.url);
-    const cached = await caches.match(request);
+    const cached = shouldCacheRuntimeRequest(new URL(request.url)) ? await caches.match(request) : null;
     if (cached) {
       return cached;
     }
@@ -274,6 +274,8 @@ function shouldBypassApiCache(pathname) {
     pathname.startsWith('/api/returns') ||
     pathname.startsWith('/api/subscriptions') ||
     pathname.startsWith('/api/reviews') ||
+    pathname.startsWith('/api/menus') ||
+    pathname.startsWith('/api/storefront') ||
     pathname.startsWith('/api/products') ||
     pathname.startsWith('/api/markets') ||
     pathname.startsWith('/api/admin/products/sync') ||
@@ -398,6 +400,9 @@ function shouldCacheRuntimeRequest(url) {
     url.pathname.startsWith('/register') ||
     url.pathname.startsWith('/profile') ||
     url.pathname.startsWith('/account') ||
+    url.pathname.startsWith('/catalog') ||
+    url.pathname.startsWith('/weekly-menu') ||
+    url.pathname.startsWith('/product/') ||
     url.pathname.startsWith('/preorder') ||
     url.pathname.startsWith('/vendor')
   );

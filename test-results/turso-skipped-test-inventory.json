@@ -1,7 +1,7 @@
 {
   "kind": "KNOWN_SKIP_DISPOSITION",
-  "observedSkipCount": 5,
-  "baseline": 12,
+  "observedSkipCount": 18,
+  "baseline": 18,
   "sourceInventoryOnly": true,
   "tests": [
     {
@@ -14,10 +14,31 @@
     },
     {
       "suite": "tests/integration/checkout-mongo-race.test.ts",
-      "count": 5,
+      "count": 7,
       "status": "BLOCKED",
       "cause": "Real replica-set checkout proof requires an isolated Mongo URI named tog_checkout_race_ci",
       "requiredEvidence": "Run on actual isolated Mongo replica set, including concurrent stock, refund, market link races"
+    },
+    {
+      "suite": "tests/preorder-real-mongo-load.test.ts",
+      "count": 5,
+      "status": "BLOCKED",
+      "cause": "Real 1,000-request preorder capacity contention needs an isolated disposable Mongo replica set",
+      "requiredEvidence": "Run the 1,000-buyer test with PREORDER_TEST_MONGO_URI pointing only to the disposable replica set"
+    },
+    {
+      "suite": "tests/checkout-atomic-mongo-load.test.ts",
+      "count": 3,
+      "status": "BLOCKED",
+      "cause": "Real 1,000-overlap checkout idempotency requires an isolated disposable Mongo replica set",
+      "requiredEvidence": "Run 1,000 overlapping checkout attempts against disposable Mongo and verify one committed order"
+    },
+    {
+      "suite": "tests/integration/weekly-real-mongo.test.ts",
+      "count": 3,
+      "status": "BLOCKED",
+      "cause": "Weekly publish and access tests require the disposable local Mongo replica set",
+      "requiredEvidence": "Verify authorization, publish, conflict, retry, removal, checkout, rollback, history and audited inventory writes"
     },
     {
       "suite": "tests/hydration-issues.test.ts",
@@ -30,6 +51,9 @@
   "noUnknownSkips": true,
   "releaseEligible": false,
   "skipDeclarationFiles": [
-    "tests/integration/checkout-mongo-race.test.ts"
+    "tests/checkout-atomic-mongo-load.test.ts",
+    "tests/integration/checkout-mongo-race.test.ts",
+    "tests/integration/weekly-real-mongo.test.ts",
+    "tests/preorder-real-mongo-load.test.ts"
   ]
 }

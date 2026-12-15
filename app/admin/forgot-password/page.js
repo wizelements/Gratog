@@ -22,7 +22,7 @@ export default function ForgotPasswordPage() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/admin/auth/forgot-password', {
+      const response = await fetch('/api/admin/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
 
       if (response.ok) {
         setIsSubmitted(true);
-        toast.success('Check your email for reset instructions.');
+        toast.success('Request received.');
       } else {
         toast.error(data.error || 'Request failed. Please try again.');
       }
@@ -64,7 +64,7 @@ export default function ForgotPasswordPage() {
           {isSubmitted ? (
             <div className="space-y-4 text-center">
               <p className="text-sm text-muted-foreground">
-                If an account exists with that email, a password reset link has been sent. Check your inbox.
+                If this is an approved admin email, check your inbox. The reset link expires in 30 minutes.
               </p>
               <Button asChild className="w-full bg-[#D4AF37] hover:bg-[#B8941F] text-white">
                 <Link href="/admin/login">Back to Login</Link>

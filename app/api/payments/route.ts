@@ -24,6 +24,9 @@ import { claimAndNotifyStaffOrder } from '@/lib/staff-notifications';
 import { consumeInventoryForPaidOrder, checkInventoryForPayment } from '@/lib/custom-inventory';
 import { reserveCheckoutInventory, releaseCheckoutInventory } from '@/lib/checkout/stock-reservation';
 import { verifyRequestAuthentication } from '@/lib/rewards-security';
+import { verifyOrderMapping } from '@/lib/square/order-mapping';
+import { weeklyLinesAllowed } from '@/lib/menus/weekly-policy';
+import { validateCheckoutFulfillment, validateMarketOnlyFulfillment } from '@/lib/order-admission';
 import { validateGeorgiaDestination } from '@/lib/georgia-orders';
 import {
   generateOrderAccessToken,
@@ -440,6 +443,15 @@ export async function POST(request: NextRequest) {
         error: 'We could not verify whether your order was already charged. Please check order status before retrying.' }, 503);
     }
     
+    const fulfillmentAdmission = validateCheckoutFulfillment(order);
+    if (!fulfillmentAdmission.valid) {
+      return json({ success: false, code: fulfillmentAdmission.code, error: fulfillmentAdmission.message }, 422);
+    }
+    const marketAdmission = validateMarketOnlyFulfillment(order, order.items);
+    if (!marketAdmission.valid) {
+      return json({ success: false, code: marketAdmission.code, error: marketAdmission.message }, 422);
+    }
+
     // Enforce current service geography even for unpaid orders created before this policy.
     const paymentFulfillmentType = String(order.fulfillment?.type || order.fulfillmentType || '').toLowerCase();
     if (paymentFulfillmentType.includes('shipping') || paymentFulfillmentType.includes('delivery')) {
@@ -690,12 +702,6 @@ export async function POST(request: NextRequest) {
       }
 
       try {
-        const mappings = await db.collection('square_catalog_items')
-          .find({ 'variations.id': variationId }).limit(2).toArray();
-        if (mappings.length !== 1) {
-          squareCatalogAdmissionFailure = 'SQUARE_VARIATION_MAPPING_NOT_UNIQUE';
-          break;
-        }
         const fresh = await getCatalogObject(variationId);
         if (!fresh.success || !fresh.data?.object) {
           squareCatalogAdmissionFailure = 'SQUARE_VARIATION_READBACK_UNAVAILABLE';
@@ -703,7 +709,7 @@ export async function POST(request: NextRequest) {
         }
         const parentId = fresh.data.object.item_variation_data?.item_id;
         if (typeof parentId !== 'string' || !/^[A-Z0-9]{20,}$/i.test(parentId) ||
-            mappings[0].id !== parentId) {
+            !await verifyOrderMapping(db, it.productId, variationId, parentId)) {
           squareCatalogAdmissionFailure = 'SQUARE_VARIATION_PARENT_MAPPING_MISMATCH';
           break;
         }
@@ -979,7 +985,9 @@ export async function POST(request: NextRequest) {
         locationId: squareLocationId,
         totalCents: validatedAmountCents,
         fulfillmentFeeCents: Number(order.deliveryFeeCents || 0),
-        tipCents: Number(order.deliveryTipCents || 0),
+        tipCents: Number(order.deliveryTipCents ?? 0),
+        taxCents: Number(order.taxCents ?? 0),
+        discountCents: Number(order.couponDiscountCents ?? 0),
       });
       if (!admissible.valid) squareOrderAdmissionFailure = admissible.code;
       else if (verifiedOrder.data?.order?.id !== squareOrderId) squareOrderAdmissionFailure = 'SQUARE_ORDER_IDENTITY_MISMATCH';
@@ -1005,6 +1013,7 @@ export async function POST(request: NextRequest) {
     try {
       stockClaim = await reserveCheckoutInventory(db, client, {
         orderId, items: order.items || [],
+        admitMenu: session => weeklyLinesAllowed(order.items, db, session),
       });
     } catch (stockError) {
       logger.error('API', 'Could not safely commit stock claim', {
@@ -1020,7 +1029,9 @@ export async function POST(request: NextRequest) {
           paymentError: stockClaim.code, updatedAt: new Date().toISOString() } },
       );
       return json({ success: false, code: stockClaim.code,
-        error: 'The requested quantity is no longer available. Please update your cart.' }, 409);
+        error: stockClaim.code === 'WEEKLY_MENU_CHANGED'
+          ? 'Please return to /weekly-menu. A selection is no longer available.'
+          : 'The requested quantity is no longer available. Please update your cart.' }, 409);
     }
 
     // ========================================================================
@@ -1077,7 +1088,8 @@ export async function POST(request: NextRequest) {
           error: 'We could not confirm your payment. Your order is held for verification; please do not pay again.' }, 503);
       }
       try {
-        await releaseCheckoutInventory(db, client, orderId, 'square_explicit_decline');
+        const released = await releaseCheckoutInventory(db, client, orderId, 'square_explicit_decline');
+        if (!released) throw new Error('The original checkout hold is no longer reserved');
       } catch (releaseError) {
         logger.error('API', 'Stock release failed after confirmed decline', {
           orderId, error: releaseError instanceof Error ? releaseError.message : String(releaseError),
@@ -1085,10 +1097,10 @@ export async function POST(request: NextRequest) {
         return json({ success: false, code: 'INVENTORY_RELEASE_RECONCILIATION_REQUIRED',
           error: 'Payment was declined but inventory could not be safely reopened. Contact support before retrying.' }, 503);
       }
-      await db.collection('orders').updateOne(
-        { id: orderId },
-        { 
-          $set: { 
+      const reset = await db.collection('orders').updateOne(
+        { id: orderId, status: 'payment_processing', paymentStatus: 'processing', paymentIdempotencyKey },
+        {
+          $set: {
             status: 'PENDING_PAYMENT',  // Standardized status
             paymentStatus: 'PENDING',    // Standardized payment status
             paymentError: errorDetail,
@@ -1103,6 +1115,10 @@ export async function POST(request: NextRequest) {
         }
       );
 
+      if (reset.modifiedCount !== 1) {
+        return json({ success: false, code: 'PAYMENT_RECONCILIATION_REQUIRED',
+          error: 'Your order status changed. Check it before trying another payment.' }, 503);
+      }
       const userMessage = getPaymentErrorMessage(errorCode, errorDetail);
 
       return json(
@@ -1116,6 +1132,11 @@ export async function POST(request: NextRequest) {
     }
 
     const payment = paymentResult.data.payment;
+    if (!payment.id || payment.orderId !== squareOrderId ||
+        payment.locationId !== squareLocationId || payment.referenceId !== orderId) {
+      return json({ success: false, code: 'PAYMENT_RECONCILIATION_REQUIRED',
+        error: 'We could not confirm the payment identity. Please do not pay again.' }, 503);
+    }
     // A completed provider payment with an unexpected amount must never be
     // recorded as a successful purchase or release the reserved stock.
     // Keep the order in reconciliation state for staff/provider verification.
