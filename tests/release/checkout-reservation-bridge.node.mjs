@@ -12,7 +12,9 @@ function ledger(extra={}) {
   let serial=Promise.resolve();
   const client={startSession(){return {withTransaction(fn){const p=serial.then(fn);serial=p.catch(()=>{});return p},endSession(){}}}};
   const tables={
-    inventory:{async updateOne(q,u) {
+    inventory:{
+      async countDocuments({productId}) {return productId===row.productId?1:0},
+      async updateOne(q,u) {
       if(q.productId!==row.productId) return {matchedCount:0};
       if(u.$inc.currentStock<0) {
         assert.ok(q.currentStock.$mod && q.$or);

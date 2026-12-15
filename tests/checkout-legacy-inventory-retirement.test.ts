@@ -27,7 +27,12 @@ describe('retired unauthenticated inventory mutation API', () => {
 
   it('Square webhooks cannot overwrite held stock or trust a captured amount without checking it', () => {
     const source = readFileSync(resolve(process.cwd(), 'app/api/webhooks/square/route.ts'), 'utf8');
-    expect(source).toContain('squareReportedStock: currentStock');
+    const inventory = source.slice(source.indexOf('function invalidateStorefrontStock'), source.indexOf('if (observed > 0)'));
+    expect(inventory).toContain('square_inventory_webhook_observations');
+    expect(inventory).toContain('$setOnInsert: { quantity: row.quantity');
+    expect(inventory).toContain('stockVerified: false');
+    expect(inventory).toContain('stockVerifiedAt: null');
+    expect(inventory).not.toMatch(/\bcurrentStock\s*:|\$inc\s*:/);
     expect(source).toContain('assertExactCapturedPayment(order, payment)');
     const sharedAmountCheck = readFileSync(resolve(process.cwd(), 'lib/checkout/provider-payment-amount.ts'), 'utf8');
     expect(sharedAmountCheck).toContain('amount !== expected');

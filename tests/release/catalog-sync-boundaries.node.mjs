@@ -141,3 +141,16 @@ test('known release blocker: two last-unit admissions are reads, not reservation
   assert.equal((await f.row()).currentStock, 0);
   // No provider contacted: demonstrates why post-charge debit cannot prevent two charges.
 });
+
+test('duplicate balances stay unknown in the menu and are refused before payment in either order', async () => {
+  const revoked = verified({ stockVerified: false });
+  for (const rows of [[verified(), verified()], [verified(), revoked], [revoked, verified()]]) {
+    // Reproduce a legacy read without the fixture database's unique index.
+    const cursor = { project: () => cursor, toArray: async () => rows };
+    const db = { collection: () => ({ find: () => cursor }) };
+    const [listing] = await snapshot(db, [product]);
+    assert.equal(listing.checkoutReady, false);
+    assert.equal(listing.currentStock, null);
+    assert.equal((await admit(db, cart)).valid, false);
+  }
+});

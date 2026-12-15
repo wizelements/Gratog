@@ -53,6 +53,12 @@ async function withStockTransaction<T>(client: MongoClient, fn: (session: Client
   }
 }
 
+// Use the same transaction snapshot as the write, including inactive and
+// depleted rows. A second row must never act as a fallback stock pool.
+async function hasSingleBalance(db: Db, session: ClientSession, productId: string) {
+  return (await db.collection('inventory').countDocuments({ productId }, { session, limit: 2 })) === 1;
+}
+
 export async function reserveCheckoutInventory(
   db: Db, client: MongoClient, args: { orderId: string; items: CheckoutLine[] },
 ): Promise<{ valid: true; alreadyReserved: boolean } | { valid: false; code: string }> {
@@ -82,6 +88,9 @@ export async function reserveCheckoutInventory(
       // Conditional single-document decrements on the same Mongo transaction
       // make multi-item reservations all-or-nothing and prevent negative stock.
       for (const item of items) {
+        if (!await hasSingleBalance(db, session, item.productId)) {
+          throw new CheckoutStockUnavailableError();
+        }
         const updated = await db.collection('inventory').updateOne(
           {
             productId: item.productId,
@@ -134,6 +143,9 @@ export async function releaseCheckoutInventory(
     const claim = await claims.findOne({ orderId }, { session });
     if (!claim || claim.status !== 'reserved') return false;
     for (const item of claim.items) {
+      if (!await hasSingleBalance(db, session, item.productId)) {
+        throw new Error('Stock claim release has missing or ambiguous inventory');
+      }
       const result = await db.collection('inventory').updateOne(
         { productId: item.productId },
         { $inc: { currentStock: item.quantity }, $set: { updatedAt: new Date() } },

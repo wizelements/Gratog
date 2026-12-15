@@ -46,15 +46,20 @@ jobs:
           exit 1
       - name: Install CI dependencies
         run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
-      - name: Run all five actual replica-set checkout races
+      - name: Verify every replica-set checkout case ran
         run: |
           set -euo pipefail
           if [[ "$MONGODB_URI" != *tog_checkout_race_ci* ]]; then
             echo 'Unsafe test Mongo database identity' >&2
             exit 1
           fi
-          npx vitest run tests/integration/checkout-mongo-race.test.ts --reporter=verbose 2>&1 | tee /tmp/tog-mongo-race-ci.log
-          grep -Eq '5 passed' /tmp/tog-mongo-race-ci.log
+          npx vitest run tests/integration/checkout-mongo-race.test.ts --reporter=verbose --reporter=json --outputFile.json=/tmp/tog-mongo-race-ci.json
+          node -e '
+            const report = require("/tmp/tog-mongo-race-ci.json");
+            if (!report.success || report.numPassedTests < 7 || report.numPassedTests !== report.numTotalTests) {
+              throw new Error("Missing, skipped or failed replica-set checkout tests");
+            }
+          '
       - name: Remove disposable Mongo after test
         if: always()
         run: docker rm -f tog-mongo-race-ci || true
