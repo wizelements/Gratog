@@ -30,7 +30,9 @@ function aggregateItems(raw: CheckoutLine[]): HeldItem[] {
     if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) {
       throw new CheckoutStockUnavailableError('INVALID_ORDER_ITEMS');
     }
-    totals.set(productId, (totals.get(productId) || 0) + quantity);
+    const sum = (totals.get(productId) || 0) + quantity;
+    if (!Number.isSafeInteger(sum)) throw new CheckoutStockUnavailableError('INVALID_ORDER_ITEMS');
+    totals.set(productId, sum);
   }
   if (!totals.size) throw new CheckoutStockUnavailableError('INVALID_ORDER_ITEMS');
   return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b))
@@ -49,6 +51,12 @@ async function withStockTransaction<T>(client: MongoClient, fn: (session: Client
   } finally {
     await session.endSession();
   }
+}
+
+// Use the same transaction snapshot as the write, including inactive and
+// depleted rows. A second row must never act as a fallback stock pool.
+async function hasSingleBalance(db: Db, session: ClientSession, productId: string) {
+  return (await db.collection('inventory').countDocuments({ productId }, { session, limit: 2 })) === 1;
 }
 
 export async function reserveCheckoutInventory(
@@ -80,8 +88,22 @@ export async function reserveCheckoutInventory(
       // Conditional single-document decrements on the same Mongo transaction
       // make multi-item reservations all-or-nothing and prevent negative stock.
       for (const item of items) {
+        if (!await hasSingleBalance(db, session, item.productId)) {
+          throw new CheckoutStockUnavailableError();
+        }
         const updated = await db.collection('inventory').updateOne(
-          { productId: item.productId, currentStock: { $gte: item.quantity } },
+          {
+            productId: item.productId,
+            currentStock: { $gte: item.quantity, $lte: Number.MAX_SAFE_INTEGER, $mod: [1, 0] },
+            isActive: { $ne: false },
+            stockVerified: { $ne: false },
+            // Repeat the freshness check inside the conditional debit. A webhook
+            // can invalidate a row between the checkout read and this transaction.
+            $or: [
+              { stockSource: 'square_inventory_rest', stockVerifiedAt: { $gte: new Date(Date.now() - 900_000), $lte: new Date() } },
+              { stockSource: 'merchant_physical_count', stockVerifiedAt: { $gte: new Date(Date.now() - 43_200_000), $lte: new Date() } },
+            ],
+          },
           {
             $inc: { currentStock: -item.quantity },
             $set: { updatedAt: new Date(), lastCheckoutReservationOrderId: orderId },
@@ -121,6 +143,9 @@ export async function releaseCheckoutInventory(
     const claim = await claims.findOne({ orderId }, { session });
     if (!claim || claim.status !== 'reserved') return false;
     for (const item of claim.items) {
+      if (!await hasSingleBalance(db, session, item.productId)) {
+        throw new Error('Stock claim release has missing or ambiguous inventory');
+      }
       const result = await db.collection('inventory').updateOne(
         { productId: item.productId },
         { $inc: { currentStock: item.quantity }, $set: { updatedAt: new Date() } },

@@ -36,10 +36,14 @@ describe('Blue Lotus genuine availability / Square catalog reconciliation', () =
       .toMatchObject({ valid:false,code:'INVENTORY_UNAVAILABLE' });
     expect(await checkInventoryForPayment(makeDb([]),lines))
       .toMatchObject({ valid:false,code:'INVENTORY_UNAVAILABLE' });
-    expect(await checkInventoryForPayment(makeDb([{productId:lines[0].productId,currentStock:2,stockVerified:true}]),lines))
+    const count = { ...lines[0], currentStock: 2, stockVerified: true };
+    expect(await checkInventoryForPayment(makeDb([count]), lines))
+      .toMatchObject({ valid: false, code: 'INVENTORY_UNAVAILABLE' });
+    const verified = { ...count, stockSource: 'merchant_physical_count', stockVerifiedAt: new Date() };
+    expect(await checkInventoryForPayment(makeDb([verified]), lines))
       .toEqual({valid:true});
     // Two order lines cannot evade the aggregate stock requirement.
-    expect(await checkInventoryForPayment(makeDb([{productId:lines[0].productId,currentStock:1}]),[...lines,...lines]))
+    expect(await checkInventoryForPayment(makeDb([{ ...verified, currentStock: 1 }]),[...lines,...lines]))
       .toMatchObject({valid:false,code:'INVENTORY_UNAVAILABLE'});
     const api = read('app/api/payments/route.ts');
     expect(api.indexOf('const stockAdmission = await checkInventoryForPayment(db, order.items);'))

@@ -4,6 +4,7 @@
 import {randomUUID} from 'node:crypto';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {connect} from '@tursodatabase/serverless';
+import { nextAtlantaSaturdayPickup } from './lib/next-atlanta-saturday-pickup.mjs';
 const URL='libsql://gratog-migration-cert-20261018-swatkins.aws-us-east-1.turso.io';
 const protectedBranches=new Set(['refs/heads/feat/turso-checkout-recovery-20261017','refs/heads/integration/turso-closure-candidate-20261018','refs/heads/feat/turso-completion-20261019','refs/heads/feat/turso-lemonade-certification-20261027']);
 const preview=process.env.PREVIEW_BASE_URL||'';
@@ -62,15 +63,8 @@ async function run(){
  check('buyer storefront catalog authoritative price and stock',
    products.ok&&sku?.checkoutReady===true&&sku.priceCents===1199&&sku.stock>0);
  const receiptKey='cert_'+randomUUID().replaceAll('-','');
- // Select the next Saturday after today in Atlanta. 16:00 UTC falls within
-// Serenbe's 9am-1pm local market window across EDT and EST.
-const ny=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',
-  year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
-const part=type=>Number(ny.find(x=>x.type===type)?.value);
-const marketDate=new Date(Date.UTC(part('year'),part('month')-1,part('day'),16));
-const ahead=(6-marketDate.getUTCDay()+7)%7||7;
-marketDate.setUTCDate(marketDate.getUTCDate()+ahead);
-const pickupDate=marketDate.toISOString();
+ // 15:00 UTC is 10 a.m. EST or 11 a.m. EDT, within 9 a.m.–noon.
+ const pickupDate=nextAtlantaSaturdayPickup().toISOString();
  const body={cart:[{productId,variationId,quantity:1,price:0,total:0}],
    customer:{name:'Preview Certification Buyer',email:'delivered@resend.dev'},
    fulfillmentType:'pickup_market',pickup:{locationId:'serenbe',date:pickupDate},

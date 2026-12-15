@@ -19,6 +19,7 @@ import QuickAddButton from '@/components/QuickAddButton';
 import { LEMONADE_PACKS } from '@/lib/lemonade-packs';
 import ProductVisual from '@/components/ProductVisual';
 import RetentionForm from '@/components/RetentionForm';
+import TastingCounter from '@/components/home/TastingCounter';
 import { JsonLd } from '@/components/JsonLd';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -182,6 +183,18 @@ export default function HomePageClient({
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="border-b border-emerald-900/10 bg-[#edf1e1] py-12 sm:py-16">
+        <div className="container grid items-center gap-8 lg:grid-cols-2">
+          <div className="max-w-xl">
+            <p className="text-sm font-semibold uppercase tracking-widest text-emerald-800">A closer look</p>
+            <h2 className="mt-3 font-serif text-4xl tracking-tight text-emerald-950 sm:text-5xl">Find a flavor to savor.</h2>
+            <p className="mt-4 text-base leading-7 text-stone-700">Meet two of our small-batch favorites and explore the details behind each bottle.</p>
+            <Link href="/catalog" className="mt-5 inline-flex min-h-11 items-center font-semibold text-emerald-900 underline underline-offset-4">Explore the full menu <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+          </div>
+          <TastingCounter published={initialFeaturedProducts} />
         </div>
       </section>
 

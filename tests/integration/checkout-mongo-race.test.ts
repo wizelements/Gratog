@@ -10,6 +10,10 @@ const mongoUri = process.env.MONGODB_URI;
 const run = mongoUri?.includes('tog_checkout_race_ci') ? describe : describe.skip;
 let client: MongoClient;
 let db: any;
+const verifiedRow = (productId: string, currentStock: number) => ({
+  productId, currentStock, isActive: true, stockVerified: true,
+  stockSource: 'merchant_physical_count', stockVerifiedAt: new Date(),
+});
 
 run('real Mongo replica-set checkout uniqueness', () => {
   beforeAll(async () => {
@@ -69,9 +73,40 @@ run('real Mongo replica-set checkout uniqueness', () => {
     expect((await reserveMarketPreorderAttempt(key, 'changed-cart')).state).toBe('conflict');
     expect(await db.collection('market_preorder_attempts').countDocuments({ key })).toBe(1);
   }, 30_000);
+  it('refuses unverified or expired balances without taking stock', async () => {
+    for (const patch of [{ stockVerified: false }, { stockVerifiedAt: new Date(0) }]) {
+      const productId = 'revoked-' + randomUUID();
+      const orderId = randomUUID();
+      await db.collection('inventory').insertOne({ ...verifiedRow(productId, 1), ...patch });
+      const claim = await reserveCheckoutInventory(db, client, {
+        orderId, items: [{ productId, quantity: 1 }],
+      });
+      expect(claim.valid).toBe(false);
+      expect(await db.collection('checkout_stock_claims').countDocuments({ orderId })).toBe(0);
+      expect((await db.collection('inventory').findOne({ productId })).currentStock).toBe(1);
+    }
+  }, 30_000);
+  it('does not debit or restore ambiguous inventory and preserves the claim for reconciliation', async () => {
+    const inventory = db.collection('inventory');
+    const claims = db.collection('checkout_stock_claims');
+    const productId = randomUUID();
+    const orderId = randomUUID();
+    const items = [{ productId, quantity: 1 }];
+    await inventory.insertOne(verifiedRow(productId, 1));
+    expect((await reserveCheckoutInventory(db, client, { orderId, items })).valid).toBe(true);
+    await inventory.insertOne(verifiedRow(productId, 1));
+    const second = randomUUID();
+    expect((await reserveCheckoutInventory(db, client, { orderId: second, items })).valid).toBe(false);
+    expect(await claims.countDocuments({ orderId: second })).toBe(0);
+    await expect(releaseCheckoutInventory(db, client, orderId)).rejects.toThrow(/ambiguous/i);
+    expect((await claims.findOne({ orderId })).status).toBe('reserved');
+    expect(await inventory.countDocuments({ productId, currentStock: 0 })).toBe(1);
+    expect(await inventory.countDocuments({ productId, currentStock: 1 })).toBe(1);
+  }, 30_000);
+
   it('admits exactly one of 24 DISTINCT checkout orders for the final stock unit', async () => {
     const productId = 'final-unit-' + randomUUID();
-    await db.collection('inventory').insertOne({ productId, currentStock: 1 });
+    await db.collection('inventory').insertOne(verifiedRow(productId, 1));
     const results = await Promise.all(Array.from({ length: 24 }, (_, n) =>
       reserveCheckoutInventory(db, client, {
         orderId: 'other-customer-' + n + '-' + randomUUID(),
@@ -91,8 +126,8 @@ run('real Mongo replica-set checkout uniqueness', () => {
     const orderId = randomUUID();
     const items = [{ productId: first, quantity: 2 }, { productId: second, quantity: 1 }];
     await db.collection('inventory').insertMany([
-      { productId: first, currentStock: 3 },
-      { productId: second, currentStock: 0 },
+      verifiedRow(first, 3),
+      verifiedRow(second, 0),
     ]);
     const rejected = await reserveCheckoutInventory(db, client, { orderId, items });
     expect(rejected.valid).toBe(false);
