@@ -2,6 +2,9 @@
 const isNonProductionDeployment = process.env.VERCEL_ENV !== 'production';
 
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_PRODUCT_3D_PILOT: process.env.VERCEL_ENV === 'preview' && process.env.PRODUCT_3D_PILOT === '1' ? '1' : '0',
+  },
   // Next.js 15 + Turbopack compatible configuration
   turbopack: {
     // Turbopack specific options

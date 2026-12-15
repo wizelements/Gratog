@@ -15,7 +15,7 @@ import { checkDeliveryRadius } from '@/lib/delivery-radius';
 import { calculateDistanceBasedDeliveryFee } from '@/lib/delivery-fees';
 import { shippingMethods } from '@/adapters/fulfillmentAdapter';
 import { validateGeorgiaDestination } from '@/lib/georgia-orders';
-import { validateCheckoutFulfillment, validatePreorderAcknowledgement } from '@/lib/order-admission';
+import { validateCheckoutFulfillment, validateMarketOnlyFulfillment, validatePreorderAcknowledgement } from '@/lib/order-admission';
 
 // Order access token TTL — must outlive the longest realistic checkout session.
 // Payment route uses 30m; we use the same so the token survives until pay click.
@@ -90,15 +90,9 @@ export async function POST(request) {
         tipCents,
       });
 
-      // Product pickup restrictions are enforced from server-priced catalog
-      // lines. The client cannot turn a market-only product into a shippable one.
-      if ((isShippingFulfillment(orderData.fulfillmentType) || isDeliveryFulfillment(orderData.fulfillmentType))
-          && basePricing.items.some((line) => line.marketExclusive)) {
-        throw new CartPricingError(
-          'MARKET_PICKUP_REQUIRED',
-          'One or more items in your cart are available for market pickup only. Choose pickup or remove those items before requesting Georgia delivery or shipping.',
-          422
-        );
+      const marketAdmission = validateMarketOnlyFulfillment(orderData, basePricing.items);
+      if (!marketAdmission.valid) {
+        throw new CartPricingError(marketAdmission.code, marketAdmission.message, 422);
       }
 
       fulfillmentQuote = await quoteServerFulfillment(orderData, basePricing.subtotal);
@@ -109,6 +103,10 @@ export async function POST(request) {
         deliveryFeeCents: fulfillmentQuote.feeCents,
         tipCents,
       });
+      const finalMarketAdmission = validateMarketOnlyFulfillment(orderData, pricing.items);
+      if (!finalMarketAdmission.valid) {
+        throw new CartPricingError(finalMarketAdmission.code, finalMarketAdmission.message, 422);
+      }
     } catch (err) {
       if (err instanceof CartPricingError) {
         return NextResponse.json(

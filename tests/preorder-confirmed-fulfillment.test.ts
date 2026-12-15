@@ -61,7 +61,7 @@ describe('customer-confirmed future-batch preorders',()=>{
     const source=read('app/api/orders/create/route.js');
     const cart=read('lib/cart-engine.ts');
     const pricing=read('lib/cart-pricing.ts');
-    expect(source).toContain('basePricing.items.some((line) => line.marketExclusive)');
+    expect(source).toContain('validateMarketOnlyFulfillment(orderData, basePricing.items)');
     expect(cart).not.toContain('Preorder items are only available for market pickup');
     expect(pricing).not.toContain('product.isPreorder || product.preorderOnly || item.isPreorder');
   });

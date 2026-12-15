@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Menu, X, ShoppingBag, User, LogIn } from 'lucide-react';
+import { Menu, X, ShoppingBag, ShoppingCart, User, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import CartBadge from '@/components/CartBadge';
 
-export default function Header() {
+/** @param {{ smsHref?: string | null }} props */
+export default function Header({ smsHref = null }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
@@ -31,7 +32,8 @@ export default function Header() {
     { href: '/events', label: 'Book an Event' },
     { href: '/about', label: 'Our Story' },
     { href: '/wholesale', label: 'Wholesale / Partners' },
-    { href: '/contact', label: 'Contact' },
+    { href: '/quiz', label: 'Flavor Quiz' },
+    { href: '/contact?source=message-us#send-message', label: smsHref ? 'Other ways to contact us' : 'Message us' },
     {
       href: isAuthenticated ? '/profile' : '/login',
       label: isAuthenticated ? 'Account' : 'Login',
@@ -51,7 +53,7 @@ export default function Header() {
           <div className="relative">
             <ShoppingBag className="h-6 w-6 text-emerald-700 transition-transform group-hover:scale-105" />
           </div>
-          <span className="text-lg sm:text-xl font-bold bg-gradient-to-r from-emerald-700 to-emerald-500 bg-clip-text text-transparent hidden sm:inline">
+          <span className="text-lg sm:text-xl font-bold bg-gradient-to-r from-emerald-700 to-emerald-500 bg-clip-text text-transparent">
             Taste of Gratitude
           </span>
         </Link>
@@ -122,11 +124,24 @@ export default function Header() {
         </Button>
       </div>
 
+      <nav aria-label="Shop and market" className="container flex items-center gap-5 border-t border-emerald-900/10 text-sm font-semibold text-emerald-950 md:hidden">
+        <Link href="/catalog" aria-current={isActive('/catalog') ? 'page' : undefined} className="inline-flex min-h-11 items-center" onClick={() => setIsMenuOpen(false)}>Shop</Link>
+        <Link href="/markets" aria-current={isActive('/markets') ? 'page' : undefined} className="inline-flex min-h-11 items-center" onClick={() => setIsMenuOpen(false)}>Serenbe Market</Link>
+        <Link href="/checkout" aria-label="Shopping cart" className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center" onClick={() => setIsMenuOpen(false)}>
+          <ShoppingCart size={20} aria-hidden="true" />
+        </Link>
+      </nav>
+
       {/* Mobile Navigation */}
       {isMenuOpen && (
         <div id="mobile-menu" className="md:hidden border-t bg-background/98 backdrop-blur animate-slide-up max-h-[calc(100vh-4rem)] overflow-y-auto">
           <div className="container py-4">
             <nav className="space-y-1" aria-label="Mobile navigation">
+              {smsHref && (
+                <a href={smsHref} className="flex min-h-12 items-center rounded-lg px-4 text-base font-medium text-gray-800" onClick={() => setIsMenuOpen(false)}>
+                  Text us
+                </a>
+              )}
               {mobileNavItems.map((item) => {
                 const active = isMobileActive(item.href);
 

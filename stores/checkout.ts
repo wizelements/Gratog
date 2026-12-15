@@ -122,8 +122,8 @@ const initialContact: ContactInfo = {
 };
 
 const initialFulfillment: FulfillmentData = {
-  // New regular online shoppers start with the non-market option. The checkout
-  // automatically switches to pickup when preorder items are present.
+  // New regular online shoppers start with the Georgia shipping option.
+  // Market-only carts are directed to the market preorder flow.
   type: 'shipping',
   shipping: {
     address: { street: '', city: '', state: 'GA', zip: '' },

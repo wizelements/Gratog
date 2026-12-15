@@ -71,7 +71,7 @@ describe('customer-facing content quality', () => {
     expect(weeklyCount).toBeGreaterThan(0);
     expect(weeklyCount).toBeLessThan(catalogCount);
     expect(homepage).toContain("getWeeklyMenuProducts('all').slice(0, 6)");
-    expect(homepage).toContain('Fresh favorites. No market trip needed.');
+    expect(homepage).toContain('Fresh lemonades, juices &amp; sea moss');
     expect(homepage).toContain('Ted’s Gym');
     expect(homepage).toContain('Choose pickup or delivery');
     expect(homepage).toContain('You won’t be charged when you send a request');

@@ -12,7 +12,7 @@ import { addToCart } from '@/lib/cart-engine';
 
 import Breadcrumbs, { getProductBreadcrumbs } from '@/components/Breadcrumbs';
 import Script from 'next/script';
-import ProductVisual from '@/components/ProductVisual';
+import ProductGallery from '@/components/ProductGallery';
 import { getTrustedProductImages } from '@/lib/product-visual';
 import { track } from '@/utils/analytics';
 import RetentionForm from '@/components/RetentionForm';
@@ -24,10 +24,10 @@ export default function ProductDetailClient({ product, slug }) {
   const [isAdding, setIsAdding] = useState(false);
   const [selectedVariation, setSelectedVariation] = useState(null);
   const [quantity, setQuantity] = useState(1);
-  const [selectedImage, setSelectedImage] = useState(0);
   const [activeTab, setActiveTab] = useState('flavor');
   const checkoutReady = product?.checkoutReady !== false;
   const isMarketOnly = Boolean(
+    product?.marketExclusive ||
     product?.marketPickupOnly ||
     product?.preorderOnly ||
     product?.isPreorder ||
@@ -42,7 +42,7 @@ export default function ProductDetailClient({ product, slug }) {
     ? `/order-request?product=${preorderSource}`
     : isBlueLotus
       ? '/request-a-flavor?product=blue-lotus-gel'
-      : `/preorder?utm_source=product_${preorderSource}&utm_campaign=weekly_menu_drop`;
+      : `/preorder?product=${preorderSource}&utm_source=product_${preorderSource}&utm_campaign=weekly_menu_drop`;
   const productCategoryLabel = product?.categoryLabel || product?.displayCategory || product?.category || product?.intelligentCategory || 'Weekly market item';
 
   // Set default variation on mount
@@ -201,8 +201,6 @@ export default function ProductDetailClient({ product, slug }) {
         .filter((ingredient) => ingredient?.name)
     : [];
   
-  // Only real, non-placeholder media is eligible for the gallery.
-  // Products without trusted photography render the branded flavor-art system instead.
   const images = getTrustedProductImages(product);
 
   const breadcrumbItems = getProductBreadcrumbs(product);
@@ -243,57 +241,7 @@ export default function ProductDetailClient({ product, slug }) {
       {/* Hero Section */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
-          {/* Image Gallery */}
-          <div className="space-y-4">
-            <div className="relative aspect-square rounded-2xl overflow-hidden bg-white shadow-sm border border-stone-100">
-              {images.length > 0 ? (
-                <Image
-                  src={images[selectedImage]}
-                  alt={product.imageAlt || product.name}
-                  fill
-                  className="object-cover"
-                  priority
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                />
-              ) : (
-                <ProductVisual
-                  product={product}
-                  variant="detail"
-                  priority
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                />
-              )}
-              {stockStatus === 'preorder' && (
-                <div className="absolute top-4 left-4 rounded bg-white/95 px-3 py-1 text-sm font-medium text-emerald-800 shadow-sm">
-                  Preorder
-                </div>
-              )}
-            </div>
-            
-            {/* Thumbnail Gallery */}
-            {images.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-2">
-                {images.map((img, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setSelectedImage(idx)}
-                    className={`relative w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 border-2 transition-all ${
-                      selectedImage === idx ? 'border-emerald-500' : 'border-transparent'
-                    }`}
-                    aria-label={`Show ${product.name} image ${idx + 1}`}
-                  >
-                    <Image
-                      src={img}
-                      alt={`${product.name} - view ${idx + 1}`}
-                      fill
-                      className="object-cover"
-                      sizes="80px"
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <ProductGallery key={product.slug} product={product} images={images} />
 
           {/* Product Info */}
           <div className="space-y-6">
@@ -302,7 +250,7 @@ export default function ProductDetailClient({ product, slug }) {
               <p className="mb-2 text-sm font-medium uppercase tracking-[0.18em] text-emerald-700">
                 {productCategoryLabel}
               </p>
-              <h1 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-2">{product.name}</h1>
+              <h1 className="mb-2 text-balance font-serif text-4xl leading-[1.05] tracking-tight text-emerald-950 sm:text-5xl">{product.name}</h1>
               
               <p className="text-3xl font-bold text-emerald-800">{formatPrice(displayPrice)}</p>
             </div>

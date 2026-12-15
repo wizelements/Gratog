@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "feature/ehla-storefront-recovery": false,
+      "revamp/production-completion": false
+    }
+  },
   "functions": {
     "app/api/**/*.{ts,js}": {
       "maxDuration": 30

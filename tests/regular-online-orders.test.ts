@@ -25,8 +25,9 @@ describe('regular Georgia customers can order without selecting a market', () =>
     const checkout = read('components/checkout/CheckoutRoot.tsx');
     expect(store).toMatch(/const initialFulfillment: FulfillmentData = \{\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*type: 'shipping'/);
     expect(checkout).toContain('cart.some(item => item.marketExclusive)');
-    expect(checkout).toContain('hasMarketExclusiveItems={hasMarketExclusiveItems}');
-    expect(checkout).toContain("type: 'pickup'");
+    expect(checkout).toContain('const canContinue = cart.length > 0 && !hasMarketExclusiveItems;');
+    expect(checkout).toContain('Browse Serenbe market preorders');
+    expect(read('components/checkout/FulfillmentTabs.tsx')).toContain("label: 'Scheduled pickup'");
     expect(checkout).toContain('<ShippingForm');
     expect(checkout).toContain('<DeliveryForm');
     expect(checkout).toContain('validateGeorgiaDestination');
@@ -38,8 +39,9 @@ describe('regular Georgia customers can order without selecting a market', () =>
     expect(pricing).toContain('product.marketExclusive');
     expect(pricing).toContain('product.marketPickupOnly');
     expect(pricing).toContain('product.preorderOnly');
-    expect(orderRoute).toContain('MARKET_PICKUP_REQUIRED');
-    expect(orderRoute).toContain('basePricing.items.some((line) => line.marketExclusive)');
+    expect(orderRoute).toContain('validateMarketOnlyFulfillment(orderData, basePricing.items)');
+    expect(orderRoute).toContain('validateMarketOnlyFulfillment(orderData, pricing.items)');
+    expect(read('app/api/payments/route.ts')).toContain('validateMarketOnlyFulfillment(order, order.items)');
     expect(orderRoute).toContain('validateGeorgiaDestination');
     const cartEngine = read('lib/cart-engine.ts');
     expect(cartEngine).toContain('product.marketPickupOnly === true');

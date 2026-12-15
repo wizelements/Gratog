@@ -21,7 +21,12 @@ export function BottomNav() {
     pathname?.startsWith('/checkout') ||
     pathname?.startsWith('/preorder') ||
     pathname?.startsWith('/cart') ||
-    pathname?.startsWith('/order');
+    pathname?.startsWith('/order') ||
+    pathname === '/' ||
+    pathname === '/catalog' ||
+    pathname === '/weekly-menu' ||
+    pathname === '/markets' ||
+    pathname?.startsWith('/product/');
 
   if (shouldHide) {
     return null;

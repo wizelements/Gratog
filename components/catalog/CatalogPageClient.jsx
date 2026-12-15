@@ -35,6 +35,16 @@ import {
   resolveCategoryAlias
 } from '@/lib/storefront-query';
 
+const FEATURED_INGREDIENTS = ['Ginger', 'Pineapple', 'Mint', 'Basil'];
+
+function hasListedIngredient(product, term) {
+  if (!Array.isArray(product.ingredients)) return false;
+  return product.ingredients.some((ingredient) => {
+    const name = typeof ingredient === 'string' ? ingredient : ingredient?.name;
+    return normalizeStorefrontText(name).split(' ').includes(term);
+  });
+}
+
 export default function CatalogPage({ initialProducts = [], initialCategories = [] }) {
   return (
     <Suspense fallback={<CatalogLoadingFallback />}>
@@ -82,6 +92,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
   const [selectedCategory, setSelectedCategory] = useState(urlCategory || 'all');
   const [selectedHealthBenefit, setSelectedHealthBenefit] = useState('all');
   const [searchQuery, setSearchQuery] = useState(urlSearchQuery);
+  const [ingredient, setIngredient] = useState('');
   const [recommendedIds, setRecommendedIds] = useState(null);
   
   // UI state
@@ -180,6 +191,10 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
       }
     }
 
+    if (ingredient) {
+      result = result.filter((product) => hasListedIngredient(product, ingredient.toLowerCase()));
+    }
+
     // Search filter (works on top of other filters)
     if (normalizedSearchTerm.length >= 2) {
       result = result.filter(product => productMatchesSearchQuery(product, normalizedSearchTerm));
@@ -207,7 +222,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
     }
 
     return result;
-  }, [products, selectedCategory, selectedHealthBenefit, searchQuery, recommendedIds]);
+  }, [products, selectedCategory, selectedHealthBenefit, searchQuery, recommendedIds, ingredient]);
 
   // Derived: Category list for UI
   const productCategories = useMemo(() => {
@@ -285,8 +300,8 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
   // Derived: Check if any filters are active
   const trimmedSearchQuery = searchQuery.trim();
   const hasSearchFilter = normalizeStorefrontText(trimmedSearchQuery).length >= 2;
-  const hasActiveFilters = selectedCategory !== 'all' || selectedHealthBenefit !== 'all' || hasSearchFilter || recommendedIds;
-  const activeFilterCount = Number(selectedCategory !== 'all') + Number(selectedHealthBenefit !== 'all') + Number(hasSearchFilter) + Number(!!recommendedIds);
+  const hasActiveFilters = Boolean(ingredient) || selectedCategory !== 'all' || selectedHealthBenefit !== 'all' || hasSearchFilter || recommendedIds;
+  const activeFilterCount = Number(Boolean(ingredient)) + Number(selectedCategory !== 'all') + Number(selectedHealthBenefit !== 'all') + Number(hasSearchFilter) + Number(!!recommendedIds);
   const isSearchMode = hasSearchFilter;
   const displayCount = displayProducts.length;
 
@@ -409,6 +424,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
   const clearAllFilters = () => {
     setSelectedCategory('all');
     setSelectedHealthBenefit('all');
+    setIngredient('');
     setSearchQuery('');
     setRecommendedIds(null);
 
@@ -436,7 +452,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
             <p className="mb-4 inline-flex rounded-full border border-emerald-200 bg-white/80 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-800 shadow-sm">
               Georgia online shop • small-batch favorites
             </p>
-            <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-tight text-stone-950 md:text-5xl">
+            <h1 className="text-balance font-serif text-4xl leading-[1.05] tracking-tight text-emerald-950 md:text-6xl">
               Order for yourself. No market visit needed.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-stone-700">
@@ -536,7 +552,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
                   ref={searchInputRef}
                   type="search"
                   inputMode="search"
-                  placeholder="Search ginger, berry, hydrating, strawberry..."
+                  placeholder="Search flavors, ingredients, or products"
                   value={searchQuery}
                   onChange={handleSearchChange}
                   className="min-h-[52px] rounded-full border-emerald-200 bg-white pl-12 pr-12 text-base shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
@@ -553,6 +569,25 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
                   </button>
                 )}
               </div>
+              {!infoMode && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Filter by listed ingredient">
+                  <span className="mr-1 text-sm font-medium text-stone-700">Includes</span>
+                  {FEATURED_INGREDIENTS.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={ingredient === name}
+                      onClick={() => {
+                        setIngredient(ingredient === name ? '' : name);
+                        setRecommendedIds(null);
+                      }}
+                      className="min-h-11 rounded-full border border-emerald-900/25 bg-white px-4 text-sm font-semibold text-emerald-950 aria-pressed:border-emerald-900 aria-pressed:bg-emerald-900 aria-pressed:text-white"
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
               {trimmedSearchQuery.length === 1 && (
                 <p className="mt-2 text-center text-xs text-gray-500">
                   Type at least 2 characters to search
@@ -745,13 +780,16 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
                   <p className="mb-2 text-xl font-semibold text-stone-950">No matching products yet.</p>
                   <p className="mx-auto mb-5 max-w-md text-sm leading-6 text-stone-600">
                     {isSearchMode 
-                      ? `Try a broader term than "${searchQuery}" — ginger, berry, hydrating, lemonade, or sea moss can help.`
+                      ? `Try a broader term than "${searchQuery}"  such as ginger, berry, lemonade, or sea moss.`
                       : 'Try clearing filters or browsing the full market menu.'
                     }
                   </p>
                   <Button onClick={clearAllFilters} variant="outline" className="rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
                     Show All Products
                   </Button>
+                  <Link href="/weekly-menu" className="mx-3 inline-flex min-h-11 items-center font-semibold text-emerald-900 underline underline-offset-4">
+                    Browse Serenbe’s weekly menu
+                  </Link>
                 </div>
               )}
             </>

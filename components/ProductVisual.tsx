@@ -89,7 +89,7 @@ export default function ProductVisual({
           fill
           priority={priority}
           sizes={sizes}
-          className={`object-cover transition duration-500 group-hover:scale-[1.03] ${imageClassName}`}
+          className={`object-cover motion-safe:transition motion-safe:duration-500 motion-safe:group-hover:scale-[1.03] ${imageClassName}`}
           onError={() => setPhotoFailed(true)}
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/15 via-transparent to-transparent" />

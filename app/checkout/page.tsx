@@ -4,7 +4,7 @@ import CheckoutRoot from '@/components/checkout/CheckoutRoot';
 
 export const metadata = {
   title: 'Checkout | Taste of Gratitude',
-  description: 'Complete your order with secure checkout powered by Square'
+  description: 'Request eligible Georgia delivery, shipping or scheduled pickup. Pay through Square once Taste of Gratitude confirms your order.'
 };
 
 export default function CheckoutPage() {
