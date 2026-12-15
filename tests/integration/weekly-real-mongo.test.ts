@@ -1,3 +1,5 @@
+import { GET as balances } from '@/app/api/admin/inventory/route';
+import { PUT as countStock, PATCH as adjustStock } from '@/app/api/admin/inventory/[productId]/route';
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { describe, beforeAll, afterAll, expect, it, vi } from 'vitest';
@@ -88,4 +90,47 @@ run('isolated weekly publication, real Mongo transactions and signed sessions', 
     expect(await db.collection('weekly_lineup_audit').countDocuments()).toBe(3);
     expect((await (await GET(request(token))).json()).history.map((e: any) => e.revision)).toEqual([3, 2, 1]);
   }, 20000);
+  it('commissions a physical balance once, rejects cross-provider writes and prevents duplicate or negative deductions', async () => {
+    const productId = '5'.repeat(24);
+    await db.collection('unified_products').insertOne({ id: productId, name: 'Count fixture' });
+    const stock = db.collection('inventory');
+    await stock.insertOne({ productId, currentStock: 99, stockVerified: false, isActive: true });
+    const revision = async () => {
+      const response = await balances(new NextRequest('http://localhost/api/admin/inventory', { headers: request(token).headers }));
+      expect(response.status).toBe(200);
+      return (await response.json()).products.find((item: any) => item.id === productId).balanceRevision;
+    };
+    const send = async (method: 'PATCH' | 'PUT', rev: string, key: string, amount: number, provider = 'mongodb') => {
+      const headers = new Headers(request(token).headers);
+      headers.set('Idempotency-Key', key);
+      headers.set('X-Inventory-Revision', rev);
+      headers.set('X-Inventory-Provider', provider);
+      const data = method === 'PUT' ? { currentStock: amount } : { adjustment: amount };
+      const req = new NextRequest('http://localhost/api/admin/inventory/' + productId, {
+        headers, method, body: JSON.stringify({ ...data, reason: 'Disposable shelf count' }),
+      });
+      return (method === 'PUT' ? countStock : adjustStock)(req, { params: Promise.resolve({ productId }) });
+    };
+    const initial = await revision(), key = randomUUID();
+    expect((await send('PUT', initial, key, 1, 'turso')).status).toBe(409);
+    expect((await send('PUT', initial, key, 1)).status).toBe(200);
+    expect(await (await send('PUT', initial, key, 1)).json()).toMatchObject({ replayed: true, currentStock: 1 });
+    expect((await send('PUT', initial, key, 10)).status).toBe(409);
+    const current = await revision();
+    expect((await send('PUT', current, randomUUID(), 20)).status).toBe(409);
+    const pending = await db.collection('checkout_stock_claims').insertOne({ orderId: randomUUID(), status: 'reserved', items: [{ productId, quantity: 1 }] });
+    expect((await send('PATCH', current, randomUUID(), -1)).status).toBe(409);
+    await db.collection('checkout_stock_claims').deleteOne({ _id: pending.insertedId });
+    const keys = [randomUUID(), randomUUID()];
+    const race = await Promise.all(keys.map(k => send('PATCH', current, k, -1)));
+    expect(race.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(await (await send('PATCH', current, keys[race.findIndex(r => r.ok)], -1)).json()).toMatchObject({ replayed: true, newStock: 0 });
+    const latest = await revision();
+    expect((await send('PATCH', latest, randomUUID(), -1)).status).toBe(409);
+    await stock.insertOne({ productId, currentStock: 2, stockVerified: true });
+    expect((await send('PATCH', latest, randomUUID(), 5)).status).toBe(409);
+    expect((await stock.findOne({ productId, currentStock: 0 }))?.stockHistory).toHaveLength(2);
+    expect((await db.collection('unified_products').findOne({ id: productId }))?.stock).toBe(0);
+    expect(await db.collection('inventory_events').countDocuments({ productId })).toBe(2);
+  }, 30000);
 });

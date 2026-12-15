@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+import { balanceRevision } from '@/lib/inventory/merchant-write';
 import { NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { PERMISSIONS } from '@/lib/security';
@@ -23,7 +24,7 @@ export const GET = withAdminMiddleware(async () => {
     const byId = new Map<string, any>(products.map((product: any) => [product.id, product]));
     return NextResponse.json({ success: true, source: 'mongodb', products: inventory.map((item: any) => {
       const product = byId.get(item.productId);
-      return { ...item, id: item.productId, name: product?.name || item.productName || item.productId,
+      return { ...item, balanceRevision: balanceRevision(item), id: item.productId, name: product?.name || item.productName || item.productId,
         stock: item.currentStock, image: product?.images?.[0] || '/images/sea-moss-default.svg' };
     }) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {

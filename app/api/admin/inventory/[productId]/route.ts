@@ -15,6 +15,25 @@ import { logger } from '@/lib/logger';
 import { openTursoPreview, tursoPreviewSelected } from '@/lib/checkout/turso-preview-runtime.mjs';
 import { getTursoInventory, adjustTursoInventory } from '@/lib/inventory/turso-inventory.mjs';
 
+import { BalanceConflict, recordMerchantWrite } from '@/lib/inventory/merchant-write';
+
+async function writeBalance(request: AuthenticatedRequest, productId: string, first: boolean, value: number, reason: string) {
+  if (tursoPreviewSelected() || request.headers.get('X-Inventory-Provider') !== 'mongodb') {
+    return NextResponse.json({ success: false, error: 'Inventory provider changed or physical verification unavailable.' }, { status: 409 });
+  }
+  const { db, client } = await connectToDatabase();
+  try {
+    const result = await recordMerchantWrite(db, client, {
+      key: request.headers.get('Idempotency-Key'), revision: request.headers.get('X-Inventory-Revision'),
+      actor: request.admin.email, productId, first, value, reason,
+    });
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    if (error instanceof BalanceConflict) return NextResponse.json({ success: false, error: error.message }, { status: 409 });
+    throw error;
+  }
+}
+
 /**
  * GET /api/admin/inventory/[productId]
  * Get inventory details for a specific product
@@ -123,6 +142,9 @@ export const PATCH = withAdminMiddlewareWithContext(
       }
       
       if (tursoPreviewSelected()) {
+        if (request.headers.get('X-Inventory-Provider') !== 'turso') {
+          return NextResponse.json({ success: false, error: 'Reload the current provider balance.' }, { status: 409 });
+        }
         const result = await adjustTursoInventory(await openTursoPreview(), {
           productId, adjustment, reason: reason || 'Manual adjustment',
           actorId: admin.id, claim: admin, expectedVersion: validation.data.expectedVersion,
@@ -130,114 +152,7 @@ export const PATCH = withAdminMiddlewareWithContext(
         });
         return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
       }
-      const { db } = await connectToDatabase();
-      
-      // ATOMIC OPERATION: Use findOneAndUpdate with $inc
-      // This prevents race conditions between concurrent requests
-      const historyEntry = {
-        date: new Date(),
-        adjustment,
-        reason: reason || 'Manual adjustment',
-        adjustedBy: admin.email,
-        previousStock: null as number | null,
-      };
-      
-      // First, get current stock to include in history
-      const current = await db.collection('inventory').findOne(
-        { productId },
-        { projection: { currentStock: 1, stockVerified: 1, lastRestocked: 1 } }
-      );
-      
-      if (!current) {
-        return NextResponse.json(
-          { success: false, error: 'Product not found in inventory' },
-          { status: 404 }
-        );
-      }
-      if (current.stockVerified !== true) {
-        return NextResponse.json(
-          { success: false, error: 'Inventory requires an absolute verified merchant count before adjustments.' },
-          { status: 409 }
-        );
-      }
-
-      historyEntry.previousStock = current.currentStock;
-      
-      // Calculate new stock
-      const newStock = current.currentStock + adjustment;
-      
-      // Validate new stock won't go negative
-      if (newStock < 0) {
-        return NextResponse.json(
-          { 
-            success: false, 
-            error: 'Insufficient stock',
-            details: {
-              currentStock: current.currentStock,
-              requestedAdjustment: adjustment,
-              wouldResult: newStock,
-            },
-          },
-          { status: 400 }
-        );
-      }
-      
-      // ATOMIC UPDATE: Use $inc for thread-safe operations
-      const result = await db.collection('inventory').findOneAndUpdate(
-        { productId },
-        {
-          $inc: { currentStock: adjustment },
-          $set: {
-            lastRestocked: adjustment > 0 ? new Date() : current.lastRestocked,
-            updatedAt: new Date(),
-            updatedBy: admin.email,
-          },
-          $push: {
-            stockHistory: historyEntry,
-          },
-        },
-        { returnDocument: 'after' }
-      );
-      
-      if (!result) {
-        return NextResponse.json(
-          { success: false, error: 'Failed to update inventory' },
-          { status: 500 }
-        );
-      }
-      
-      // Update product inStock status based on new stock level
-      const lowStockThreshold = result.lowStockThreshold || 5;
-      const isInStock = result.currentStock > 0;
-      const isLowStock = result.currentStock <= lowStockThreshold;
-      
-      await db.collection('unified_products').updateOne(
-        { id: productId },
-        {
-          $set: {
-            inStock: isInStock,
-            stock: result.currentStock,
-            lowStock: isLowStock,
-            updatedAt: new Date(),
-          },
-        }
-      );
-      
-      logger.info('INVENTORY', `Stock adjusted for ${productId}`, {
-        admin: admin.email,
-        adjustment,
-        newStock: result.currentStock,
-        reason: reason || 'Manual adjustment',
-      });
-      
-      return NextResponse.json({
-        success: true,
-        newStock: result.currentStock,
-        adjustment,
-        isLowStock,
-        previousStock: historyEntry.previousStock,
-      });
-      
+      return await writeBalance(request, productId, false, adjustment, reason || 'Manual adjustment');
     } catch (error: any) {
       logger.error('INVENTORY', 'Failed to adjust inventory', { productId, error });
       return NextResponse.json(
@@ -277,60 +192,7 @@ export const PUT = withAdminMiddlewareWithContext(
           error: 'Enter an absolute nonnegative inventory count and an audit reason (8–500 characters).',
         }, { status: 400 });
       }
-      const { db } = await connectToDatabase();
-      const product = await db.collection('unified_products').findOne(
-        { id: productId }, { projection: { id: 1, name: 1 } }
-      );
-      if (!product) {
-        return NextResponse.json({ success: false, error: 'Product not found in merchant catalog.' },
-          { status: 404 });
-      }
-      const now = new Date();
-      const previous = await db.collection('inventory').findOne({ productId });
-      const update = await db.collection('inventory').findOneAndUpdate(
-        { productId },
-        {
-          $set: {
-            currentStock: newStock,
-            stockVerified: true,
-            stockSource: 'merchant_physical_count',
-            stockVerifiedAt: now,
-            lastVerifiedAt: now,
-            verifiedBy: request.admin.email,
-            updatedAt: now,
-            updatedBy: request.admin.email,
-            productName: product.name,
-            isActive: true,
-          },
-          $setOnInsert: {
-            productId,
-            createdAt: now,
-            lowStockThreshold: 5,
-          },
-        },
-        { upsert: true, returnDocument: 'after' }
-      );
-      if (!update) throw new Error('Inventory verification did not persist');
-      await db.collection('inventory_events').insertOne({
-        type: 'merchant_count_verification',
-        productId,
-        oldStock: previous?.currentStock ?? null,
-        newStock,
-        reason: reason.trim(),
-        actor: request.admin.email,
-        createdAt: now,
-      });
-      await db.collection('unified_products').updateOne(
-        { id: productId },
-        { $set: { stock: newStock, inStock: newStock > 0, updatedAt: now } }
-      );
-      return NextResponse.json({
-        success: true,
-        productId,
-        currentStock: newStock,
-        stockVerified: true,
-        inventorySource: 'merchant_admin',
-      }, { headers: { 'Cache-Control': 'no-store' } });
+      return await writeBalance(request, productId, true, newStock, reason.trim());
     } catch (error) {
       logger.error('INVENTORY', 'Failed to verify absolute merchant inventory', { productId, error });
       return NextResponse.json({ success: false, error: 'Inventory verification failed' },

@@ -1,7 +1,7 @@
 {
   "kind": "KNOWN_SKIP_DISPOSITION",
-  "observedSkipCount": 17,
-  "baseline": 17,
+  "observedSkipCount": 18,
+  "baseline": 18,
   "sourceInventoryOnly": true,
   "tests": [
     {
@@ -35,10 +35,10 @@
     },
     {
       "suite": "tests/integration/weekly-real-mongo.test.ts",
-      "count": 2,
+      "count": 3,
       "status": "BLOCKED",
       "cause": "Weekly publish and access tests require the disposable local Mongo replica set",
-      "requiredEvidence": "Verify authorization, publish, conflict, retry, removal, checkout, rollback and history"
+      "requiredEvidence": "Verify authorization, publish, conflict, retry, removal, checkout, rollback, history and audited inventory writes"
     },
     {
       "suite": "tests/hydration-issues.test.ts",
