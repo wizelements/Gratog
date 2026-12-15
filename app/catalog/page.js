@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import CatalogPageClient from '@/components/catalog/CatalogPageClient';
 import { getStorefrontCatalogSnapshot } from '@/lib/storefront-products';
 
-export const revalidate = 300;
+export const revalidate = 0;
 
 export const metadata = {
   title: 'Shop Online in Georgia | Taste of Gratitude',

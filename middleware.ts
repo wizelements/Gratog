@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminCookieToken as verifyAdminToken } from '@/lib/admin-token';
 
 // Routes that the admin area exposes without authentication.
-const PUBLIC_ADMIN_ROUTES = ['/admin/login'];
+const PUBLIC_ADMIN_ROUTES = ['/admin/login', '/admin/forgot-password', '/admin/reset-password'];
 
 // API routes under /api/admin that the admin login flow itself must reach
 // before any session exists.
@@ -24,14 +24,14 @@ const ADMIN_COOKIE_NAME = 'admin_token';
 function isPublicAdminPath(pathname: string): boolean {
   if (
     PUBLIC_ADMIN_ROUTES.some(
-      (route) => pathname === route || pathname.startsWith(route + '/')
+      (route) => pathname === route || pathname === route + '/'
     )
   ) {
     return true;
   }
   if (
     PUBLIC_ADMIN_API_ROUTES.some(
-      (route) => pathname === route || pathname.startsWith(route + '/')
+      (route) => pathname === route || pathname === route + '/'
     )
   ) {
     return true;

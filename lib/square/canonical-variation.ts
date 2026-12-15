@@ -86,6 +86,8 @@ export function verifyCanonicalSquareOrder(args: {
   totalCents: number;
   fulfillmentFeeCents: number;
   tipCents?: number;
+  taxCents?: number;
+  discountCents?: number;
 }): { valid: true } | { valid: false; code: string } {
   const { squareOrder, canonicalLines, referenceId, locationId, totalCents, fulfillmentFeeCents } = args;
   if (!squareOrder || !squareOrder.id ||
@@ -99,10 +101,26 @@ export function verifyCanonicalSquareOrder(args: {
   if (!Number.isSafeInteger(total) || total !== totalCents) {
     return { valid: false, code: 'SQUARE_ORDER_TOTAL_MISMATCH' };
   }
+  // An unexpected tax and an equal extra discount can cancel each other.
+  // Match both amounts independently. The tip is already itemized below.
+  const discount = args.discountCents ?? 0;
+  const tax = args.taxCents ?? 0;
+  const tip = args.tipCents ?? 0;
+  const moneyMatches = (money: any, cents: number) => money == null
+    ? cents === 0 : money.currency === 'USD' && money.amount === cents;
+  if (![discount, tax, tip, fulfillmentFeeCents].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      !moneyMatches(squareOrder.total_discount_money ?? squareOrder.totalDiscountMoney, discount) ||
+      !moneyMatches(squareOrder.total_tax_money ?? squareOrder.totalTaxMoney, tax) ||
+      !moneyMatches(squareOrder.total_service_charge_money ?? squareOrder.totalServiceChargeMoney, 0) ||
+      !moneyMatches(squareOrder.total_tip_money ?? squareOrder.totalTipMoney, 0)) {
+    return { valid: false, code: 'SQUARE_ORDER_ADJUSTMENT_MISMATCH' };
+  }
   const providerLines = squareOrder.line_items ?? squareOrder.lineItems;
   if (!Array.isArray(providerLines)) return { valid: false, code: 'SQUARE_ORDER_LINES_MISSING' };
   const expected = new Map<string, { quantity: number; unitCents: number }>();
+  let subtotal = 0;
   for (const line of canonicalLines) {
+    subtotal += Number(line.quantity) * line.priceCents;
     const prior = expected.get(line.catalogObjectId);
     if (prior && prior.unitCents !== line.priceCents) {
       return { valid: false, code: 'SQUARE_ORDER_DUPLICATE_PRICE_CONFLICT' };
@@ -111,6 +129,10 @@ export function verifyCanonicalSquareOrder(args: {
       quantity: (prior?.quantity || 0) + Number(line.quantity),
       unitCents: line.priceCents,
     });
+  }
+  if (!Number.isSafeInteger(subtotal) || subtotal < 1 || discount > subtotal ||
+      subtotal + fulfillmentFeeCents + tip + tax - discount !== totalCents) {
+    return { valid: false, code: 'SQUARE_ORDER_BREAKDOWN_MISMATCH' };
   }
   let observedFee = 0;
   let observedTip = 0;

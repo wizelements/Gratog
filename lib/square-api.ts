@@ -128,6 +128,8 @@ function normalizePayment(raw: any): PaymentResult {
     receiptUrl: raw.receiptUrl ?? raw.receipt_url,
     receiptNumber: raw.receiptNumber ?? raw.receipt_number,
     orderId: raw.orderId ?? raw.order_id,
+    locationId: raw.locationId ?? raw.location_id,
+    referenceId: raw.referenceId ?? raw.reference_id,
     customerId: raw.customerId ?? raw.customer_id,
     cardDetails: normalizeCardDetails(raw),
     createdAt: raw.createdAt ?? raw.created_at,
@@ -157,6 +159,8 @@ export interface PaymentResult {
   totalMoney: { amount: number; currency: string };
   receiptUrl?: string;
   receiptNumber?: string;
+  locationId?: string;
+  referenceId?: string;
   orderId?: string;
   customerId?: string;
   cardDetails?: {

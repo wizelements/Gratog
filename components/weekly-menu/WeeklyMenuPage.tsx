@@ -29,6 +29,7 @@ interface WeeklyProduct {
   slug?: string;
   name: string;
   category?: string;
+  sample?: string;
   emoji?: string;
   price: number;
   image?: string;
@@ -44,6 +45,7 @@ interface WeeklyMenuPageProps {
 export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: WeeklyMenuPageProps) {
   const marketOptions: Array<{ id: string; name: string }> = markets.map((m) => ({ id: m.id, name: m.shortName || m.name }));
 
+  const ready = weeklyProducts.length > 0;
   return (
     <main className="min-h-screen bg-[#fbfaf5] text-stone-950">
       <section className="overflow-hidden border-b border-emerald-900/10 bg-gradient-to-br from-emerald-950 via-emerald-900 to-stone-950 text-white">
@@ -53,18 +55,18 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: 
               Fresh weekly drop • {weeklyMenu.dateRange || 'small-batch'}
             </p>
             <h1 className="max-w-4xl text-balance text-4xl font-semibold leading-[1.02] tracking-tight sm:text-5xl lg:text-6xl">
-              Georgia favorites, fresh every market week.
+              {ready ? 'Fresh at the market this week.' : 'The weekly menu is resting.'}
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90 sm:text-xl">
-              {weeklyMenu.preorderLanguage}
+              {ready ? weeklyMenu.preorderLanguage : 'No market selection is confirmed right now. Explore the full catalog or sign up for the next menu.'}
             </p>
             <div className="mt-8 grid gap-3 sm:flex sm:flex-wrap">
-              <Button asChild className="h-14 rounded-full bg-white px-8 text-base font-bold text-emerald-950 hover:bg-emerald-50">
-                <Link href="/preorder" onClick={() => track('weeklymenu_preorder_click', { source: 'weeklymenu_hero' })}>
+              {ready && <Button asChild className="h-14 rounded-full bg-white px-8 text-base font-bold text-emerald-950 hover:bg-emerald-50">
+                <Link href="#selection" onClick={() => track('weeklymenu_preorder_click', { source: 'weeklymenu_hero' })}>
                   <ShoppingBag className="mr-2 h-5 w-5" aria-hidden="true" />
-                  Preorder this week
+                  See the selection
                 </Link>
-              </Button>
+              </Button>}
               <Button asChild variant="outline" className="h-14 rounded-full border-white/30 bg-transparent px-8 text-base font-bold text-white hover:bg-white/10 hover:text-white">
                 <Link href="/catalog">Browse full catalog</Link>
               </Button>
@@ -109,7 +111,7 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: 
         </div>
       </section>
 
-      <section className="py-14">
+      {ready && <section id="selection" className="py-14">
         <div className="container">
           <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -125,7 +127,7 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: 
             {weeklyProducts.map((product, index) => (
               <article
                 key={product.id}
-                className="group flex h-full flex-col overflow-hidden rounded-[1.5rem] border border-emerald-900/10 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+                className="group flex h-full flex-col overflow-hidden rounded-[1.5rem] border border-emerald-900/10 bg-white shadow-sm motion-safe:transition motion-safe:hover:-translate-y-0.5 hover:shadow-lg"
               >
                 <Link href={`/product/${product.slug || product.id}`} className="block">
                   <div className="relative aspect-[4/3] overflow-hidden bg-stone-100">
@@ -137,13 +139,13 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: 
                   </div>
                 </Link>
                 <div className="flex flex-1 flex-col p-5">
-                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">{product.category || 'Weekly item'}</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">{product.sample === '03' ? '🍃 03 · Mint leaf' : 'This week'}</p>
                   <h3 className="mt-1 text-xl font-semibold text-stone-950">{product.name}</h3>
                   <p className="mt-2 text-sm leading-6 text-stone-600">{product.shortDescription}</p>
                   <div className="mt-auto flex items-center justify-between pt-5">
                     <span className="text-lg font-bold text-emerald-800">${product.price.toFixed(2)}</span>
                     <Button asChild variant="outline" size="sm" className="rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
-                      <Link href={`/preorder?product=${encodeURIComponent(product.slug || product.id)}&utm_source=weeklymenu_card`}>Reserve</Link>
+                      <Link href={`/product/${product.slug || product.id}`}>View item</Link>
                     </Button>
                   </div>
                 </div>
@@ -151,7 +153,7 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: 
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       <section className="border-y border-emerald-900/10 bg-white py-14">
         <div className="container">

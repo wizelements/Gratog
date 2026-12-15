@@ -106,3 +106,31 @@ describe('Square order readback before capture', () => {
     expect(verifyCanonicalSquareOrder({ ...expected(), fulfillmentFeeCents: 0 }).valid).toBe(false);
   });
 });
+
+describe('Square independent discount and tax readback', () => {
+  const money = (amount: number) => ({ amount, currency: 'USD' });
+  const args = {
+    squareOrder: {
+      id: 'PROVIDER', location_id: locationId, reference_id: 'LOCAL',
+      line_items: [{ catalog_object_id: variationId, quantity: '1', base_price_money: money(1200) }],
+      total_money: money(1100), total_discount_money: money(100), total_tax_money: money(0),
+    },
+    canonicalLines: [{ catalogObjectId: variationId, quantity: '1', priceCents: 1200, name: 'Mint' }],
+    locationId, referenceId: 'LOCAL', totalCents: 1100, fulfillmentFeeCents: 0,
+    discountCents: 100, taxCents: 0,
+  };
+  it('accepts a verified discount and rejects equal-offset unapproved adjustments', () => {
+    expect(verifyCanonicalSquareOrder(args).valid).toBe(true);
+    for (const changes of [
+      { total_discount_money: money(110), total_tax_money: money(10) },
+      { total_discount_money: undefined }, { total_discount_money: { amount: 100, currency: 'CAD' } },
+      { total_tip_money: money(5) }, { total_service_charge_money: money(20) },
+    ]) {
+      expect(verifyCanonicalSquareOrder({ ...args, squareOrder: { ...args.squareOrder, ...changes } }).valid).toBe(false);
+    }
+  });
+  it('checks the full arithmetic even if provider and stored total agree', () => {
+    expect(verifyCanonicalSquareOrder({ ...args, totalCents: 1111,
+      squareOrder: { ...args.squareOrder, total_money: money(1111) } }).valid).toBe(false);
+  });
+});

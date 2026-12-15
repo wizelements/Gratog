@@ -8,19 +8,20 @@ export const metadata = {
 
 import WeeklyMenuPage from '@/components/weekly-menu/WeeklyMenuPage';
 import { getActiveMarketPickups } from '@/data/markets';
-import { buildWeeklyMenu, getWeeklyMenuProducts } from '@/data/weeklyMenu';
+import { currentLineup } from '@/lib/menus/weekly-read';
+import { buildWeeklyMenu } from '@/data/weeklyMenu';
 import { getCurrentWeekRange } from '@/lib/menus/week-utils';
 
 export default async function WeeklyMenuLandingPage() {
   const markets = getActiveMarketPickups();
-  const weeklyProducts = getWeeklyMenuProducts('all');
+  const weeklyProducts = await currentLineup().catch(() => []);
   const { weekStart, weekEnd } = getCurrentWeekRange();
   const weeklyMenu = buildWeeklyMenu(weekStart, weekEnd);
 
   return (
     <WeeklyMenuPage
       markets={markets}
-      weeklyProducts={weeklyProducts.slice(0, 9)}
+      weeklyProducts={weeklyProducts}
       weeklyMenu={weeklyMenu}
     />
   );

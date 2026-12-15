@@ -258,3 +258,37 @@ To mirror weekly menu announcements to Telegram, use the existing `scripts/tog-t
 - [ ] Checked `broadcast_logs` after the live send.
 - [ ] Checked Resend dashboard for bounces/complaints.
 - [ ] Did not add Twilio/SMS/carrier gateway code.
+
+## Publishing a rotating selection in an isolated Mongo preview
+
+Use the separately verified preview and an active signed administrator session.
+The existing artwork controls manage images and remain separate from the items
+shown at `/weekly-menu`. The selection editor never sends a broadcast.
+
+1. Open **Admin → Menus → Weekly storefront**. Choose the current or next
+   Atlanta week, Monday through Sunday. Check the merchant recipe, variation,
+   approved image, price, location and count before adding each item.
+2. Add or remove items, move them up and preview the ordered list. Confirm
+   the lineup and publish once. If the connection breaks, retry from the same
+   preview. If another editor saved first, reload and review the changes.
+3. Check the selected week's revision and history. Check the public menu when
+   that week is current. To restore, load a past revision into the selected
+   week, review the current terms and publish a new revision. If terms changed,
+   remove the old row and add the verified current one. Never edit audit rows.
+4. On the disposable test database, remove one rotating item, then follow its
+   saved product link and attempt the old cart. Verify no new charge or claim,
+   and that unrelated products retain their prior status. Restore and repeat.
+
+Only previously selected items enter rotation. From their first scheduled week
+onward they are unavailable unless included in that week's published list and
+still eligible. Publishing an empty list closes the rotating selection. Ordinary
+catalog listings stay separate. The first version supports unambiguous single-size
+items only. The editor cannot change provider prices, commission inventory or
+override a missing recipe, photo, merchant identity or stock check. Strawberry
+Bliss remains on hold. Turso publication has no Mongo fallback.
+
+Mongo requires replica-set transactions for the `weekly_lineups` control document
+and append-only `weekly_lineup_audit` events. Keep them together in recovery
+snapshots. Before reverting to a version unaware of these controls, keep checkout
+closed or independently enforce all removed items. Never recreate or release
+in-flight claims from a menu snapshot.

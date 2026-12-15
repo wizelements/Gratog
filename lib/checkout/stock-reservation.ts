@@ -60,7 +60,7 @@ async function hasSingleBalance(db: Db, session: ClientSession, productId: strin
 }
 
 export async function reserveCheckoutInventory(
-  db: Db, client: MongoClient, args: { orderId: string; items: CheckoutLine[] },
+  db: Db, client: MongoClient, args: { orderId: string; items: CheckoutLine[]; admitMenu?: (session: ClientSession) => Promise<boolean> },
 ): Promise<{ valid: true; alreadyReserved: boolean } | { valid: false; code: string }> {
   const { orderId } = args;
   if (!orderId) return { valid: false, code: 'INVALID_ORDER_ID' };
@@ -83,6 +83,10 @@ export async function reserveCheckoutInventory(
       }
       if (prior?.status === 'reserved' || prior?.status === 'committed') {
         return { valid: true as const, alreadyReserved: true };
+      }
+
+      if (args.admitMenu && !await args.admitMenu(session)) {
+        throw new CheckoutStockUnavailableError('WEEKLY_MENU_CHANGED');
       }
 
       // Conditional single-document decrements on the same Mongo transaction

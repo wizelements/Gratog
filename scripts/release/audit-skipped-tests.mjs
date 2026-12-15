@@ -15,13 +15,15 @@ const capacityLoad=read('tests/preorder-real-mongo-load.test.ts');
 const atomicLoad=read('tests/checkout-atomic-mongo-load.test.ts');
 const capacityLoadCount=(capacityLoad.match(/^\s*it\(/gm)||[]).length;
 const atomicLoadCount=(atomicLoad.match(/^\s*it\(/gm)||[]).length;
+const weekly=read('tests/integration/weekly-real-mongo.test.ts');
+const weeklyCount=(weekly.match(/^\s*it\(/gm)||[]).length;
 const hydration=read('tests/hydration-issues.test.ts');
 const ssr=(hydration.match(/\bit\.skip\(/g)||[]).length;
 const apiPresent=existsSync('app/api/reviews/route.ts')||existsSync('app/api/reviews/route.js');
 const result={
   kind:'KNOWN_SKIP_DISPOSITION',
-  observedSkipCount:reviews+replica+capacityLoadCount+atomicLoadCount+ssr,
-  baseline:11,
+  observedSkipCount:reviews+replica+capacityLoadCount+atomicLoadCount+weeklyCount+ssr,
+  baseline:17,
   sourceInventoryOnly:true,
   tests:[
     {suite:'tests/reviews-flow.test.ts',count:reviews,
@@ -37,6 +39,9 @@ const result={
     {suite:'tests/checkout-atomic-mongo-load.test.ts',count:atomicLoadCount,
       status:'BLOCKED',cause:'Real 1,000-overlap checkout idempotency requires an isolated disposable Mongo replica set',
       requiredEvidence:'Run 1,000 overlapping checkout attempts against disposable Mongo and verify one committed order'},
+    {suite:'tests/integration/weekly-real-mongo.test.ts',count:weeklyCount,
+      status:'BLOCKED',cause:'Weekly publish and access tests require the disposable local Mongo replica set',
+      requiredEvidence:'Verify authorization, publish, conflict, retry, removal, checkout, rollback and history'},
     {suite:'tests/hydration-issues.test.ts',count:0,
       status:'VERIFIED_RETIRED',cause:'WhatsNewModal is absent and active application references are forbidden by a passing replacement test',
       requiredEvidence:'tests/hydration-issues.test.ts active-reference regression'},
@@ -53,16 +58,17 @@ function testFiles(directory) {
 const skipDeclarations=testFiles('tests').filter(file=>
   /\b(?:describe|it|test)\s*\.\s*(?:skip|todo|skipIf|runIf)\b/.test(read(file)));
 result.skipDeclarationFiles=skipDeclarations;
-result.noUnknownSkips=reviews===0&&reviewActive===7&&replica===5&&
-  capacityLoadCount===5&&atomicLoadCount===1&&ssr===0&&
+result.noUnknownSkips=reviews===0&&reviewActive===7&&replica===7&&weeklyCount===2&&weekly.includes('describe.skip')&&
+  capacityLoadCount===5&&atomicLoadCount===3&&ssr===0&&
   capacityLoad.includes('describe.skip')&&atomicLoad.includes('describe.skip')&&
   !block.includes('describe.skip(')&&mongo.includes('describe.skip')&&apiPresent===false&&
   skipDeclarations.every(file=>[
     'tests/integration/checkout-mongo-race.test.ts',
+    'tests/integration/weekly-real-mongo.test.ts',
     'tests/preorder-real-mongo-load.test.ts',
     'tests/checkout-atomic-mongo-load.test.ts'
   ].includes(file));
-if(!result.noUnknownSkips||result.observedSkipCount!==11)
+if(!result.noUnknownSkips||result.observedSkipCount!==17)
   throw Error('SKIPPED_TEST_SCOPE_CHANGED_REVIEW_REQUIRED');
 mkdirSync('test-results',{recursive:true});
 writeFileSync('test-results/turso-skipped-test-inventory.json',JSON.stringify(result,null,2)+'\n');

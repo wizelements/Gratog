@@ -24,7 +24,9 @@ describe('one canonical Taste of Gratitude purchase and receipt journey', () => 
     const legacyApi = source('app/api/checkout/route.ts');
     expect(checkout).toContain('CartAPI.subscribe');
     expect(alias).toContain("redirect('/checkout')");
-    expect(order).toContain('withIdempotency');
+    expect(order).toContain('await createOrReuseCheckoutOrder(');
+    expect(order).toContain('await createOrderAtomic(enhancedOrder)');
+    expect(order).toContain('existingResponse: presentOrder');
     expect(order).toContain('createTursoPreviewBuyerOrder');
     expect(order).toContain('IDEMPOTENCY_KEY_REQUIRED');
     expect(legacyApi).toContain('CHECKOUT_PATH_DEPRECATED');

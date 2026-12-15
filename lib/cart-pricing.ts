@@ -474,8 +474,9 @@ export async function priceCart(input: PriceCartInput): Promise<PricedCart> {
     // A retired 2 oz/sample variation or a hand-crafted variation ID must
     // never silently fall back to the product's 16 oz price and then create
     // an unpayable Square order.
-    if (item.variationId && Array.isArray(product.variations) &&
-        product.variations.length > 0 && !variation) {
+    if ((item.variationId && !variation) ||
+        (item.catalogObjectId && item.catalogObjectId !== variation?.id) ||
+        (variation && product.variations?.filter(v => v.id === variation.id).length !== 1)) {
       throw new CartPricingError(
         'VARIATION_NOT_FOUND',
         'The selected size is no longer available. Remove the item and select its current size.',

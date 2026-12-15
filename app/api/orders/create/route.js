@@ -3,12 +3,15 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import {tursoPreviewSelected,TursoPreviewRefusal} from '@/lib/checkout/turso-preview-runtime.mjs';
 import {createTursoPreviewBuyerOrder} from '@/lib/checkout/turso-preview-buyer.mjs';
+import { connectToDatabase } from '@/lib/db-optimized';
+import { createOrReuseCheckoutOrder, CheckoutAttemptConflictError, CheckoutAttemptPendingError } from '@/lib/checkout/single-order';
+import { validateCheckoutFulfillment, validateMarketOnlyFulfillment } from '@/lib/order-admission';
+import { weeklyLinesAllowed } from '@/lib/menus/weekly-policy';
 import { createOrderAtomic } from '@/lib/transactions';
 import { createHash, randomUUID } from 'crypto';
 import {
   getIdempotencyKeyFromHeaders,
   isValidIdempotencyKey,
-  IdempotencyAdmissionError,
 } from '@/lib/idempotency';
 import { generateOrderAccessToken } from '@/lib/order-access-token';
 import { priceCart, CartPricingError } from '@/lib/cart-pricing';
@@ -20,6 +23,11 @@ import { validateGeorgiaDestination } from '@/lib/georgia-orders';
 // Order access token TTL — must outlive the longest realistic checkout session.
 // Payment route uses 30m; we use the same so the token survives until pay click.
 const ORDER_ACCESS_TOKEN_TTL_MS = 30 * 60 * 1000;
+
+// Reduce duplicate pricing/transaction work for concurrent, identical guest
+// requests on this worker. Never cache completed orders. The database unique
+// index and original request fingerprint still arbitrate across workers.
+const creating = new Map();
 
 export async function POST(request) {
   try {
@@ -55,6 +63,49 @@ export async function POST(request) {
     if (tursoPreviewSelected()) {
       const payload=await createTursoPreviewBuyerOrder(orderData,idempotencyKey);
       return NextResponse.json(payload);
+    }
+
+    const flightKey = createHash('sha256').update(JSON.stringify([idempotencyKey, orderData])).digest('hex');
+    let flight = creating.get(flightKey);
+    if (!flight) {
+      if (creating.size >= 512) return await admitMongoOrder(orderData, idempotencyKey);
+      flight = admitMongoOrder(orderData, idempotencyKey)
+        .then(async response => ({
+          body: await response.text(), status: response.status, headers: response.headers,
+        })).finally(() => creating.delete(flightKey));
+      creating.set(flightKey, flight);
+    }
+    const {body, status, headers} = await flight;
+    return new NextResponse(body, {status, headers});
+  } catch (error) {
+    if (error instanceof TursoPreviewRefusal) {
+      return NextResponse.json({success:false,code:error.code,error:'This checkout option is temporarily unavailable. No charge was made.'},{status:error.status});
+    }
+    if (error instanceof CheckoutAttemptConflictError || error?.code === 'CHECKOUT_ATTEMPT_CONFLICT' || error?.code === 'CHECKOUT_LEDGER_MISSING') {
+      return NextResponse.json({success:false,code:'CHECKOUT_ATTEMPT_CONFLICT',error:'This checkout attempt cannot be reused for a different cart.'},{status:409});
+    }
+    if (error instanceof CheckoutAttemptPendingError) {
+      return NextResponse.json({ success: false, code: 'ORDER_ALREADY_PROCESSING', error: error.message },
+        { status: 409, headers: { 'Retry-After': '2', 'Cache-Control': 'no-store' } });
+    }
+    console.error('Create order error:', error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'Failed to create order',
+        // Never disclose internal database, provider or order-control details.
+        code: 'ORDER_CREATE_UNAVAILABLE',
+      },
+      { status: 500 }
+    );
+  }
+}
+
+async function admitMongoOrder(orderData, idempotencyKey) {
+    const fulfillmentAdmission = validateCheckoutFulfillment(orderData);
+    if (!fulfillmentAdmission.valid) {
+      return NextResponse.json({ success: false, code: fulfillmentAdmission.code,
+        error: fulfillmentAdmission.message }, { status: 422 });
     }
 
     // Fulfillment restrictions must be checked before creating a payable order.
@@ -102,6 +153,9 @@ export async function POST(request) {
         );
       }
 
+      const admission = validateMarketOnlyFulfillment(orderData, basePricing.items);
+      if (!admission.valid) throw new CartPricingError(admission.code, admission.message, 422);
+
       fulfillmentQuote = await quoteServerFulfillment(orderData, basePricing.subtotal);
 
       pricing = await priceCart({
@@ -110,6 +164,14 @@ export async function POST(request) {
         deliveryFeeCents: fulfillmentQuote.feeCents,
         tipCents,
       });
+      const finalAdmission = validateMarketOnlyFulfillment(orderData, pricing.items);
+      if (!finalAdmission.valid) throw new CartPricingError(finalAdmission.code, finalAdmission.message, 422);
+      if (basePricing.subtotalCents !== pricing.subtotalCents) {
+        throw new CartPricingError('PRICE_CHANGED', 'Prices changed. Please refresh your cart.', 409);
+      }
+      if (!(await weeklyLinesAllowed(pricing.items))) {
+        throw new CartPricingError('WEEKLY_MENU_CHANGED', 'Please return to /weekly-menu. A selection is no longer available.', 409);
+      }
     } catch (err) {
       if (err instanceof CartPricingError) {
         return NextResponse.json(
@@ -135,11 +197,15 @@ export async function POST(request) {
       throw err;
     }
 
-    // No payable guest checkout without a stable request identity.
-    if (!idempotencyKey) {
-      return NextResponse.json({ success: false, code: 'CHECKOUT_KEY_REQUIRED', error: 'Please restart checkout to safely prepare your order.' }, { status: 428 });
-    }
-    const checkoutRequestFingerprint = createHash('sha256').update(JSON.stringify(orderData)).digest('hex');
+    // Bind retries to both the requested basket and server-verified identities,
+    // quantities, prices and fulfillment charges. Never reuse a changed quote.
+    const checkoutRequestFingerprint = createHash('sha256').update(JSON.stringify({
+      orderData, lines: pricing.items.map(line => [line.productId, line.variationId, line.unitPriceCents,
+        line.quantity, line.isPreorder, line.marketExclusive]),
+      total: pricing.totalCents, tax: pricing.taxCents, fee: pricing.deliveryFeeCents,
+      discount: pricing.discountCents, tip: pricing.tipCents,
+    })).digest('hex');
+    const preorderOrder = pricing.items.some(line => line.isPreorder);
     const orderId = randomUUID();
     const timestamp = new Date();
     const storedFulfillment = buildStoredFulfillment(orderData, fulfillmentQuote);
@@ -150,6 +216,9 @@ export async function POST(request) {
       // Protected by a unique MongoDB index; never dedupe with a read-then-write cache.
       checkoutAttemptKey: idempotencyKey,
       checkoutRequestFingerprint,
+      preorderOrder,
+      preorderAcknowledged: preorderOrder && orderData.preorderAcknowledged === true,
+      preorderTermsVersion: preorderOrder ? orderData.preorderTermsVersion : null,
       customerId: orderData.customer?.email || null,
       customerEmail: orderData.customer?.email,
       customerName: orderData.customer?.name,
@@ -271,37 +340,15 @@ export async function POST(request) {
       };
     };
 
-    // Immutable server fingerprint binds this retry ID to one customer's
-    // cart, fulfillment details and authoritative charged total.
-    const orderFingerprint = createHash('sha256')
-      .update(JSON.stringify({ orderData, totalCents: pricing.totalCents }))
-      .digest('hex');
-    const result = await withIdempotency(
-      idempotencyKey, createOrder, 86400, orderFingerprint
-    );
-    return NextResponse.json(result);
-  } catch (error) {
-    if (error instanceof TursoPreviewRefusal) {
-      return NextResponse.json({success:false,code:error.code,error:'This checkout option is temporarily unavailable. No charge was made.'},{status:error.status});
-    }
-    if (error?.code === 'CHECKOUT_ATTEMPT_CONFLICT' || error?.code === 'CHECKOUT_LEDGER_MISSING') {
-      return NextResponse.json({success:false,code:'CHECKOUT_ATTEMPT_CONFLICT',error:'This checkout attempt cannot be reused for a different cart.'},{status:409});
-    }
-    if (error instanceof IdempotencyAdmissionError) {
-      return NextResponse.json({ success: false, code: error.code, error: error.message },
-        { status: error.status, headers: { 'Retry-After': '2', 'Cache-Control': 'no-store' } });
-    }
-    console.error('Create order error:', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Failed to create order',
-        // Never disclose internal database, provider or order-control details.
-        code: 'ORDER_CREATE_UNAVAILABLE',
-      },
-      { status: 500 }
-    );
-  }
+    const { db } = await connectToDatabase();
+    const result = await createOrReuseCheckoutOrder({
+      collection: db.collection('orders'),
+      key: idempotencyKey,
+      fingerprint: checkoutRequestFingerprint,
+      create: async () => presentOrder(await createOrderAtomic(enhancedOrder)),
+      existingResponse: presentOrder,
+    });
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 function dollarsToCents(v) {

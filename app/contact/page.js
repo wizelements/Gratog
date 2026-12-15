@@ -23,12 +23,26 @@ export default function ContactPage() {
     subject: '',
     message: '',
   });
+  const [isWebsiteMessage, setIsWebsiteMessage] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('request') === 'non-market-pickup') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('source') === 'message-us') {
+      setIsWebsiteMessage(true);
+      setFormData((current) => ({ ...current,
+        subject: current.subject || 'Question for Taste of Gratitude',
+      }));
+      if (window.location.hash === '#send-message') {
+        const frame = window.requestAnimationFrame(() => {
+          document.getElementById('send-message')?.scrollIntoView({ block: 'start' });
+        });
+        return () => window.cancelAnimationFrame(frame);
+      }
+    }
+    if (params.get('request') === 'non-market-pickup') {
       setFormData((current) => ({
         ...current,
         subject: 'Browns Mill non-market pickup request',
-        message: 'I would like to ask about Monday pickup between 12 PM and 5 PM in the Browns Mill area. Please confirm the available appointment and meeting location before I order.',
+        message: 'Hi! Could you tell me if Monday pickup between 12 and 5 PM near Browns Mill is available? Please confirm the available appointment and meeting location before I order.',
       }));
     }
   }, []);
@@ -50,13 +64,13 @@ export default function ContactPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to send message.');
+        throw new Error(data.error || 'We couldn’t send your message. Please try again.');
       }
       
-      toast.success('Message sent successfully! We\'ll get back to you soon.');
+      toast.success('Message sent! Thanks for reaching out.');
       setFormData({ name: '', email: '', subject: '', message: '' });
     } catch (err) {
-      setError(err.message || 'Failed to send message. Please try again.');
+      setError(err.message || 'We couldn’t send your message. Please try again or email us.');
     } finally {
       setIsSubmitting(false);
     }
@@ -73,9 +87,9 @@ export default function ContactPage() {
     <main className="container py-16">
       <div className="max-w-4xl mx-auto">
         <div className="text-center mb-12">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">Get in Touch</h1>
+          <h1 className="text-4xl md:text-5xl font-bold mb-4">We’d love to hear from you</h1>
           <p className="text-muted-foreground text-lg">
-            Have questions? We'd love to hear from you!
+            Questions about a flavor, an order, or visiting Serenbe? Send a note and we’ll get back to you.
           </p>
         </div>
 
@@ -113,7 +127,7 @@ export default function ContactPage() {
                   href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Phone Support Request')}`}
                   className="text-sm text-muted-foreground hover:text-emerald-700 transition-colors"
                 >
-                  Request a callback by email
+                  Email us to request a call
                 </a>
               )}
               <p className="text-xs text-muted-foreground mt-1">{SUPPORT_HOURS_LABEL}</p>
@@ -133,9 +147,15 @@ export default function ContactPage() {
           </Card>
         </div>
 
-        <Card>
+        <Card id="send-message" className="scroll-mt-24">
           <CardHeader>
-            <CardTitle>Send Us a Message</CardTitle>
+            <CardTitle>Send a message</CardTitle>
+            {isWebsiteMessage && (
+              <p className="text-sm leading-6 text-stone-700">
+                We’ll reply using the email address you share.
+                Sending a message doesn’t place an order or charge you.
+              </p>
+            )}
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -198,7 +218,7 @@ export default function ContactPage() {
                 className="w-full bg-emerald-800 hover:bg-emerald-900 text-white"
                 size="lg"
               >
-                {isSubmitting ? 'Sending...' : 'Send Message'}
+                {isSubmitting ? 'Sending…' : 'Send message'}
               </Button>
             </form>
           </CardContent>

@@ -1,3 +1,4 @@
+import { weeklyLinesAllowed } from '@/lib/menus/weekly-policy';
 import { generateOrderAccessToken } from '@/lib/order-access-token';
 import { preorderViewerHasPrivateAccess, publicPreorderStatus } from '@/lib/preorder/status-access';
 import { tursoPreviewSelected } from '@/lib/checkout/turso-preview-runtime.mjs';
@@ -126,6 +127,11 @@ async function resolvePreorderCartItems(submittedItems: any[]) {
     }
 
     const { product, variation } = lookup.get(lookupKey);
+    if (product.weeklyUnavailable || (product.weeklyPick && (
+      item.productId !== product.id || item.variationId !== product.variationId ||
+      (item.catalogObjectId && item.catalogObjectId !== product.variationId)))) {
+      throw new Error('This selection changed. Please return to /weekly-menu.');
+    }
     // Price authority must match what the storefront displays. For the default
     // variation, the public product price is canonical; additional variants
     // retain their own explicit (server-trusted) prices.
@@ -260,6 +266,9 @@ export async function POST(request: any) {
     let preorderCartItems;
     try {
       preorderCartItems = await resolvePreorderCartItems(data.items);
+      if (!await weeklyLinesAllowed(preorderCartItems)) {
+        throw new Error('This selection changed. Please return to /weekly-menu.');
+      }
     } catch (error: any) {
       return NextResponse.json(
         { success: false, code: 'ITEM_UNAVAILABLE', error: String(error?.message || 'An item is unavailable. Please refresh the menu and try again.') },

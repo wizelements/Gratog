@@ -8,6 +8,7 @@ import { connectToDatabase } from '@/lib/db-optimized';
 import { sendEmail } from '@/lib/resend-email';
 import { logger } from '@/lib/logger';
 import {updateMongoAdminSecurity} from '@/lib/auth/mongo-admin-session.mjs';
+import { isActiveAdminRecord } from '@/lib/auth/admin-session-policy.mjs';
 import { SUPPORT_EMAIL } from '@/lib/site-config';
 
 /**
@@ -61,19 +62,20 @@ function safeOk() {
   return NextResponse.json({
     success: true,
     message:
-      'If an admin account exists for that email, a reset link has been sent.',
+      'If this is an approved admin email, check your inbox.',
   });
 }
 
 async function requestReset(email: string, origin: string) {
   const { db } = await connectToDatabase();
-  const admin = await db
+  const admins = await db
     .collection('admin_users')
-    .findOne({ email: email.toLowerCase() });
+    .find({ email: email.toLowerCase() }).limit(2).toArray();
+  const [admin] = admins;
 
   // Always return 200 — do not leak existence — but only generate a token
   // if the admin really exists.
-  if (!admin) return;
+  if (admins.length !== 1 || !isActiveAdminRecord(admin)) return;
 
   const token = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -84,6 +86,7 @@ async function requestReset(email: string, origin: string) {
     adminMongoId: admin._id ?? null,
     adminBusinessId: admin._id == null ? admin.id : null,
     email: admin.email,
+    issuedVersion: admin.tokenVersion ?? null,
     tokenHash,
     expiresAt,
     consumed: false,
@@ -151,7 +154,16 @@ async function consumeReset(token: string, newPassword: string) {
       ? { id: record.adminBusinessId } : null;
   if (!adminIdentity) return NextResponse.json({ success: false, error: 'Request a new reset link' }, { status: 400 });
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  await updateMongoAdminSecurity(db.collection('admin_users'), adminIdentity, {
+  if (!Object.prototype.hasOwnProperty.call(record, 'issuedVersion')) {
+    return NextResponse.json({ success: false, error: 'Request a new reset link' }, { status: 400 });
+  }
+  await updateMongoAdminSecurity(db.collection('admin_users'), {
+    ...adminIdentity, email: record.email,
+    tokenVersion: record.issuedVersion ?? { $exists: false },
+    role: { $in: ['admin', 'super_admin'] },
+    active: { $ne: false }, isActive: { $ne: false },
+    $or: [{ active: true }, { isActive: true }],
+  }, {
     passwordHash, passwordUpdatedAt: new Date(),
   });
 
@@ -218,11 +230,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const origin =
-      request.headers.get('origin') ||
-      process.env.NEXT_PUBLIC_BASE_URL ||
-      'https://gratog.com';
-    await requestReset(parsed.data.email, origin);
+    // Never build a recovery link from the requesting browser's Origin or Host.
+    const base = new URL(process.env.NEXT_PUBLIC_BASE_URL || 'https://tasteofgratitude.shop');
+    if (base.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(base.hostname)) {
+      throw new Error('ADMIN_RECOVERY_ORIGIN_INVALID');
+    }
+    await requestReset(parsed.data.email, base.origin);
   } catch (err) {
     logger.error('AdminReset', 'Reset request failed', {
       error: err instanceof Error ? err.message : String(err),

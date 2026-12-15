@@ -23,80 +23,9 @@ const NO_STORE_HEADERS = {
   'Expires': '0'
 };
 
-/**
- * Square Catalog includes merchandise definitions, NOT inventory.
- * A missing count, revoked INVENTORY_READ, or unreachable provider must
- * never become a made-up quantity or authorize checkout.
- * The caller's Square token and location stay server-side.
- */
-async function verifiedSquareInventory(
-  token: string,
-  environment: string,
-  locationId: string | undefined,
-  variationIds: string[]
-): Promise<{ counts: Map<string, number>; verified: boolean }> {
-  const counts = new Map<string, number>();
-  if (!locationId || variationIds.length === 0) return { counts, verified: false };
-  const host = environment === 'production'
-    ? 'https://connect.squareup.com'
-    : 'https://connect.squareupsandbox.com';
-  try {
-    for (let offset = 0; offset < variationIds.length; offset += 1000) {
-      const ids = variationIds.slice(offset, offset + 1000);
-      let cursor: string | undefined;
-      let page = 0;
-      do {
-        if (++page > 25) throw new Error('Inventory pagination limit exceeded');
-        const result: Response = await fetch(host + '/v2/inventory/counts/batch-retrieve', {
-          method: 'POST',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(15000),
-          headers: {
-            Authorization: 'Bearer ' + token,
-            'Square-Version': '2026-09-16',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            catalog_object_ids: ids,
-            location_ids: [locationId],
-            states: ['IN_STOCK'],
-            ...(cursor ? { cursor } : {}),
-          }),
-        });
-        if (!result.ok) throw new Error('Square Inventory HTTP ' + result.status);
-        const body: {
-          errors?: unknown[];
-          counts?: Array<{
-            location_id?: string;
-            catalog_object_id: string;
-            state: string;
-            quantity: string;
-          }>;
-          cursor?: string;
-        } = await result.json();
-        if (Array.isArray(body.errors) && body.errors.length) {
-          throw new Error('Square Inventory returned provider errors');
-        }
-        for (const entry of body.counts || []) {
-          if (entry.location_id !== locationId || entry.state !== 'IN_STOCK') continue;
-          if (!ids.includes(entry.catalog_object_id)) continue;
-          const quantity = Number(entry.quantity);
-          if (!Number.isFinite(quantity) || quantity < 0) {
-            throw new Error('Invalid Square inventory count');
-          }
-          counts.set(entry.catalog_object_id, (counts.get(entry.catalog_object_id) || 0) + quantity);
-        }
-        cursor = body.cursor || undefined;
-      } while (cursor);
-    }
-    return { counts, verified: true };
-  } catch (error) {
-    logger.warn('SquareStorefront', 'Unable to independently verify Square inventory', {
-      reason: error instanceof Error ? error.message : 'Unknown inventory failure',
-    });
-    return { counts: new Map(), verified: false };
-  }
-}
+import { readSquareLiveInventory, inventoryForVariation } from '@/lib/square-live-inventory';
+import { readDisplayItems } from '@/lib/catalog/square-direct-read';
+import { sanitizePublicProductCopy } from '@/lib/public-product-copy';
 
 export async function GET(request: NextRequest) {
   try {
@@ -104,7 +33,8 @@ export async function GET(request: NextRequest) {
     const squareToken = process.env.SQUARE_ACCESS_TOKEN;
     const squareEnv = process.env.SQUARE_ENVIRONMENT || 'sandbox';
 
-    if (!squareToken) {
+    if (!squareToken || !process.env.SQUARE_LOCATION_ID || !['sandbox', 'production'].includes(squareEnv) ||
+        (process.env.VERCEL_ENV === 'preview' && squareEnv !== 'sandbox')) {
       logger.error('SquareStorefront', 'SQUARE_ACCESS_TOKEN not configured');
       return NextResponse.json(
         { success: false, error: 'Square not configured', products: [], invalidItems: 0 },
@@ -120,18 +50,17 @@ export async function GET(request: NextRequest) {
 
     // Fetch catalog items from Square
     const catalogResult = await client.catalog.list({ types: 'ITEM' } as any);
-    const items = (catalogResult as any).data || (catalogResult as any).result?.objects || [];
+    const items = await readDisplayItems(catalogResult, process.env.SQUARE_LOCATION_ID);
 
     logger.info('SquareStorefront', `Fetched ${items.length} raw items from Square`);
 
     // Resolve the exact server-authorized location rather than inventing stock.
-    const locationId = process.env.SQUARE_LOCATION_ID;
+
     const variationIds = items.flatMap((item: any) =>
       (item.itemData?.variations || []).map((v: any) => v.id).filter(Boolean));
-    const inventory = await verifiedSquareInventory(
-      squareToken, squareEnv, locationId, variationIds
-    );
-
+    const counts = await readSquareLiveInventory(variationIds);
+    // Provider inventory alone cannot certify a physical count or a weekly offer.
+    const inventory = { verified: false } as const;
     const rejected: string[] = [];
 
     // Transform Square items to storefront format and reject invalid records.
@@ -144,7 +73,7 @@ export async function GET(request: NextRequest) {
 
         // Get price in cents (Square returns BigInt; convert explicitly to Number for JSON)
         const priceMoney = variationData.priceMoney || {};
-        const { cents: priceCents, status: amountStatus } = safeSquareCents(priceMoney.amount);
+        const { cents: priceCents } = safeSquareCents(priceMoney.amount);
 
         // Determine category
         let category = 'specials';
@@ -174,8 +103,7 @@ export async function GET(request: NextRequest) {
           currency: priceMoney.currency,
           variationId: primaryVariation.id,
           itemType: item.type,
-          available: true,
-          inStock: true,
+
         };
 
         const validation = validateStorefrontItem(storefrontItem);
@@ -195,43 +123,47 @@ export async function GET(request: NextRequest) {
               currency: vPriceMoney.currency,
               variationId: v.id,
               itemType: v.type,
-              available: true,
-              inStock: true,
+
             };
             const vValidation = validateStorefrontItem(vItem);
             if (!vValidation.valid) {
               rejected.push(summarizeRejection(vItem.name, vValidation.issues));
               return null;
             }
-            const stockQuantity = inventory.verified
-              ? inventory.counts.get(v.id) || 0
-              : 0;
+            const stock = inventoryForVariation(counts, v);
             return {
               id: v.id,
               name: v.itemVariationData?.name || 'Default',
               price: vPriceCents / 100,
               priceCents: vPriceCents,
               currency: vPriceMoney.currency,
-              stockQuantity,
-              inStock: inventory.verified && priceCents >= 100 && stockQuantity > 0,
+              stockQuantity: stock.quantity,
+              countStatus: stock.countStatus,
+              inventoryCalculatedAt: stock.calculatedAt ?? null,
+              checkoutReady: false,
+              inStock: false,
             };
           })
           .filter(Boolean);
 
-        const selectedStock = inventory.verified
-          ? (inventory.counts.get(primaryVariation.id) || 0)
-          : 0;
+        const primary = inventoryForVariation(counts, primaryVariation);
+        const selectedStock = primary.quantity;
         return {
           id: item.id,
           name: data.name,
-          description: data.description,
+          description: sanitizePublicProductCopy(data.description, ''),
           price: priceCents / 100,
           priceCents,
           currency: priceMoney.currency,
           category,
           needsPriceReview: priceCents < 100,
-          available: inventory.verified && priceCents >= 100 && selectedStock > 0,
-          inStock: inventory.verified && selectedStock > 0,
+          available: inventory.verified,
+          inStock: false,
+          availability: 'unverified',
+          checkoutReady: false,
+          checkoutUnavailableReason: 'Ask us about the next verified batch.',
+          countStatus: primary.countStatus,
+          inventoryCalculatedAt: primary.calculatedAt ?? null,
           stockQuantity: selectedStock,
           inventoryVerified: inventory.verified,
           image: imageUrl,
@@ -274,7 +206,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to fetch Square catalog',
+        error: 'Failed to fetch Square catalog',
         products: [],
         invalidItems: 0,
         source: 'error'
