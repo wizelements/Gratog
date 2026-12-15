@@ -275,7 +275,6 @@ export default function InventoryPage() {
                                 min={product.stockVerified === true ? undefined : 0}
                                 step="1"
                                 value={adjustment}
-                                step="1"
                                 onChange={(e) => { setAdjustment(e.target.value); setAdjustmentKey(crypto.randomUUID()); }}
                                 className="text-center text-lg font-bold"
                               />
