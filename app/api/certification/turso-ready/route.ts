@@ -4,6 +4,8 @@ import {NextResponse} from 'next/server';
 import {assertTursoPreviewEnvironment,openTursoPreview,
   tursoPreviewSelected,readTursoSandboxCatalogStatus} from '@/lib/checkout/turso-preview-runtime.mjs';
 
+import {safeTursoFailure,tokenTiming} from '@/lib/database/turso-readback-diagnostics.mjs';
+
 const noCache={'Cache-Control':'no-store'};
 /**
  * Read-only proof that the EXACT deployed preview can access the isolated
@@ -22,6 +24,10 @@ export async function GET() {
     assertTursoPreviewEnvironment();
     step='turso_read';
     const db=await openTursoPreview();
+    // Separate a failed connection from a missing or inconsistent catalog.
+    const ping=await db.get('SELECT 1 AS ready');
+    if(Number(ping?.ready)!==1)throw Error('TURSO_PREVIEW_PING_FAILED');
+    step='turso_catalog';
     const catalog=await readTursoSandboxCatalogStatus(db);
     if(!catalog.catalogVerified)return NextResponse.json({
       ready:false,code:'TURSO_PREVIEW_CATALOG_NOT_CERTIFIED',...catalog,
@@ -50,6 +56,7 @@ export async function GET() {
       commit:process.env.VERCEL_GIT_COMMIT_SHA || null,
       code:validSandboxLocation?'READ_ONLY_STAGING_READY':'SQUARE_SANDBOX_LOCATION_MISMATCH',
       stagingTursoRead:true,
+      isolatedTursoRead:true,
       credentialScopeCertified:false,
       ...catalog,
       sandboxLocationVerified:validSandboxLocation,
@@ -59,9 +66,14 @@ export async function GET() {
       productionCutoverAuthorized:false,
     },{status:validSandboxLocation?200:503,headers:noCache});
   }catch(error){
-    // Expose stage only. Do not log or disclose tokens, database URL, or driver error.
+    // Only after the preview isolation guard. Never return driver output or JWT claims.
+    // The expiration hint is diagnostic only. It is never an authorization signal.
+    const detail=step==='turso_read'||step==='turso_catalog' ? {
+      category:safeTursoFailure(error).category,
+      stagingCredentialExpired:tokenTiming(process.env.TURSO_STAGING_AUTH_TOKEN).expired,
+    } : {};
     return NextResponse.json({
-      ready:false,code:'TURSO_PREVIEW_READINESS_BLOCKED',blockedAt:step,
+      ready:false,code:'TURSO_PREVIEW_READINESS_BLOCKED',blockedAt:step,...detail,
       buyerCheckoutCertified:false,productionCutoverAuthorized:false,
     },{status:503,headers:noCache});
   }
