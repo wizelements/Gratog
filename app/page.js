@@ -3,7 +3,7 @@ export const revalidate = 300; // Revalidate every 5 minutes
 
 export const metadata = {
   title: 'Taste of Gratitude | Fresh Georgia Drinks & Sea Moss',
-  description: 'Small-batch lemonades, juices, and sea moss made with care in Atlanta. Visit us at Serenbe or ask about Georgia pickup and delivery.',
+  description: 'Small-batch lemonades, juices, and sea moss made with care in Atlanta. Ask about Serenbe pickup or Georgia delivery.',
   keywords: [
     'small-batch sea moss Atlanta',
     'Atlanta farmers market juices',
@@ -18,7 +18,7 @@ export const metadata = {
   },
   openGraph: {
     title: 'Taste of Gratitude | Fresh Drinks & Sea Moss in Atlanta',
-    description: 'Small-batch drinks and sea moss, made with gratitude. See us at Serenbe or ask about pickup and delivery in Georgia.',
+    description: 'Small-batch drinks and sea moss, made with gratitude. Ask about Serenbe pickup and delivery in Georgia.',
     url: 'https://tasteofgratitude.shop',
     siteName: 'Taste of Gratitude',
     locale: 'en_US',
@@ -27,7 +27,7 @@ export const metadata = {
   twitter: {
     card: 'summary',
     title: 'Taste of Gratitude | Fresh Drinks & Sea Moss in Atlanta',
-    description: 'Find fresh lemonades, juices, and sea moss. Visit our Serenbe booth or ask about Georgia pickup and delivery.',
+    description: 'Find fresh lemonades, juices, and sea moss. Ask about Serenbe pickup or Georgia delivery.',
   },
 };
 
@@ -40,12 +40,10 @@ export const metadata = {
  * - Mobile detection moved to client component
  */
 
-import { connectToDatabase } from '@/lib/db-optimized';
 import { getStorefrontCatalogSnapshot } from '@/lib/storefront-products';
 import { logger } from '@/lib/logger';
 import { buildHomepageFaqSchema, buildHomepageOrganizationSchema } from '@/seo/schemas';
 import HomePageClient from '@/components/home/HomePageClient';
-import { getCurrentWeekRange } from '@/lib/menus/week-utils';
 
 async function getHomepageCatalogData() {
   const snapshot = await getStorefrontCatalogSnapshot({});
@@ -79,15 +77,12 @@ export default async function HomePage() {
 
   const organizationSchema = buildHomepageOrganizationSchema();
   const faqSchema = buildHomepageFaqSchema();
-  const { weekStart, weekEnd } = getCurrentWeekRange();
 
   return (
     <HomePageClient
       initialFeaturedProducts={featuredProducts}
       organizationSchema={organizationSchema}
       faqSchema={faqSchema}
-      weekStart={weekStart}
-      weekEnd={weekEnd}
     />
   );
 }

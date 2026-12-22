@@ -29,35 +29,12 @@ import Link from "next/link";
 import RetentionForm from "@/components/RetentionForm";
 import ProductVisual from "@/components/ProductVisual";
 import BundleSuggestions from "@/components/preorder/BundleSuggestions";
-import { nextPreorderPickup } from "@/lib/preorder/market-schedule";
 import { requestProductKey } from "@/lib/commerce/request-options";
 import { hasOneMarketOption } from "@/lib/preorder/entry";
 import { isMarketPreorderPermitted } from "@/lib/preorder/eligibility";
 import { resolvePreorderProductReference } from "@/lib/preorder/product-reference";
 import { track } from "@/utils/analytics";
 import { marketContactHref } from '@/lib/request-handoff.mjs';
-
-// Day-of-week labels
-const DAY_LABELS: Record<number, string> = {
-  0: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday',
-  4: 'Thursday', 5: 'Friday', 6: 'Saturday',
-};
-
-// Convert "HH:MM-HH:MM" to display format
-function formatHoursRange(hours: string): string {
-  if (!hours || !hours.includes('-')) return hours || '';
-  const [start, end] = hours.split('-').map(t => t.trim());
-  const fmt = (t: string) => {
-    const [hStr, mStr] = t.split(':');
-    let h = parseInt(hStr, 10);
-    const m = mStr || '00';
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    if (h > 12) h -= 12;
-    if (h === 0) h = 12;
-    return `${h}:${m} ${ampm}`;
-  };
-  return `${fmt(start)} - ${fmt(end)}`;
-}
 
 // Market shape from /api/markets
 interface MarketData {
@@ -75,10 +52,7 @@ interface MarketData {
   isActive: boolean;
   featured: boolean;
   // Derived display fields (computed after fetch)
-  day?: string;
-  displayHours?: string;
   emoji?: string;
-  fullAddress?: string;
 }
 
 // Product type from Square
@@ -369,10 +343,7 @@ function PreorderPageContent() {
         if (data.success && Array.isArray(data.markets)) {
           const enriched: MarketData[] = data.markets.map((m: any) => ({
             ...m,
-            day: DAY_LABELS[m.dayOfWeek] || 'Saturday',
-            displayHours: formatHoursRange(m.hours),
             emoji: m.featured ? '🏡' : '🏪',
-            fullAddress: m.addressLine || `${m.address}, ${m.city}, ${m.state} ${m.zip}`,
           }));
           setMarkets(enriched);
         }
@@ -832,7 +803,7 @@ function PreorderPageContent() {
                     <span className="text-3xl">{market.emoji}</span>
                     <div className="flex-1">
                       <h3 className="font-semibold text-gray-900">{market.name}</h3>
-                      <p className="text-sm text-gray-500">{market.day}s, {market.displayHours}</p>
+                      <p className="text-sm text-gray-500">Ask us for the next date and meeting point</p>
                     </div>
                     <ChevronRight className="w-5 h-5 text-gray-400" />
                   </div>
@@ -876,7 +847,7 @@ function PreorderPageContent() {
             
             <div className="flex-1 min-w-0">
               <h1 className="font-semibold text-gray-900 truncate">{selectedMarket?.name}</h1>
-              <p className="text-xs text-gray-500">{selectedMarket?.day}s, {selectedMarket?.displayHours}</p>
+              <p className="text-xs text-gray-500">Confirm pickup details before traveling</p>
             </div>
             
             {cartItemCount > 0 && (
@@ -920,10 +891,10 @@ function PreorderPageContent() {
               </p>
               <h2 className="mt-1 font-semibold text-gray-900">Reserve your batch for {selectedMarket.name}</h2>
               <p className="mt-1 text-sm leading-6 text-gray-600">
-                ${PREORDER_MINIMUM} reservation minimum • secure Square payment • {selectedMarket.day}s, {selectedMarket.displayHours}
+                ${PREORDER_MINIMUM} reservation minimum • secure Square payment
               </p>
               <p className="mt-1 text-sm font-medium text-emerald-700">
-                Scheduled market day: {nextPreorderPickup(selectedMarket)?.toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'short', day: 'numeric' }) || 'Please check the market schedule'}
+                Confirm the pickup date and location with us before traveling.
               </p>
               {cartItemCount > 0 && (
                 <div className="mt-3">
@@ -1083,7 +1054,7 @@ function PreorderPageContent() {
               <span className="text-3xl">{selectedMarket?.emoji}</span>
               <div>
                 <h3 className="font-semibold text-gray-900">{selectedMarket?.name}</h3>
-                <p className="text-sm text-gray-600">{selectedMarket?.day}s, {selectedMarket?.displayHours}</p>
+                <p className="text-sm text-gray-600">Confirm pickup details before traveling</p>
               </div>
             </div>
           </CardContent>
@@ -1194,7 +1165,7 @@ function PreorderPageContent() {
                 <div className="text-sm text-amber-800">
                   <p className="font-semibold mb-1">Pickup Details</p>
                   <p>{selectedMarket?.name}</p>
-                  <p className="text-amber-700/80">{selectedMarket?.fullAddress || selectedMarket?.address}</p>
+                  <p className="text-amber-700/80">Ask us for the confirmed meeting point.</p>
                   <p className="mt-2 font-medium text-emerald-700">
                     Your waitlist number is generated after you submit.
                   </p>

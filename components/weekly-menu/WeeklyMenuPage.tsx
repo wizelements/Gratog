@@ -25,8 +25,6 @@ interface MarketOption {
   id: string;
   name: string;
   shortName?: string;
-  pickupDays?: string;
-  hours?: string;
 }
 
 interface WeeklyProduct {
@@ -227,7 +225,7 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
                     <p className="font-semibold text-stone-950">{market.name}</p>
                     <p className="text-sm text-stone-600">
                       <Clock className="mr-1 inline h-4 w-4 text-emerald-700" aria-hidden="true" />
-                      {market.pickupDays || 'Confirm pickup details'}
+                      Confirm date and location
                     </p>
                   </div>
                   <Button asChild variant="outline" size="sm" className="rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">

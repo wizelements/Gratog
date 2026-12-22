@@ -39,6 +39,7 @@ describe('Dedicated market QR channel', () => {
     expect(menu.map(item => item.name)).not.toContain('Boba');
     expect(menu.find(item => item.slug === 'herbal-vibe')?.approvedPriceCents).toBe(1599);
     expect(menu.find(item => item.slug === 'apg')?.approvedPriceCents).toBe(1299);
+    expect(menu.find(item => item.slug === 'apg')?.ingredients).toEqual(['Apple', 'Pineapple', 'Ginger', 'Lemon', 'Sea moss']);
     expect(menu.find(item => item.slug === 'calm-waters')?.ingredients).toContain('Blue spirulina');
     expect(menu.find(item => item.slug === 'calm-waters')?.ingredients).not.toContain('incorrect legacy ingredient');
     expect(menu.every(item => item.digitalPurchaseEnabled === false && !canPurchaseFromMarketQr(item))).toBe(true);

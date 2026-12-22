@@ -13,7 +13,7 @@ import { getWeeklyMenuProducts } from '@/data/weeklyMenu';
 export default async function WeeklyMenuLandingPage() {
   return (
     <WeeklyMenuPage
-      markets={getActiveMarketPickups()}
+      markets={getActiveMarketPickups().map(({ id, name, shortName }) => ({ id, name, shortName }))}
       weeklyProducts={getWeeklyMenuProducts('all')}
     />
   );
