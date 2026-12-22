@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     const claim = await getAdminSession(request);
     if (!claim) return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401, headers });
     const db = requestDatabase();
-    await ensureTursoAdminSchema(db);
+    if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     const admin = await verifyAdminInTurso(db, claim);
     if (!admin || !['admin', 'super_admin'].includes(String(admin.role))) return NextResponse.json({ success: false, error: 'Session expired' }, { status: 401, headers });
     await ensureContactInbox(db);

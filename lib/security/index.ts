@@ -256,10 +256,10 @@ export async function logAdminAction(
   // Persist to the same Turso security ledger as password and login events.
   try {
     const db = resource === 'nonmarket_order_requests' ? requestDatabase() : getTursoAdminClient();
-    await ensureTursoAdminSchema(db);
+    if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     await logTursoAdminEvent(db, admin.id, action, entry);
-  } catch (error) {
-    logger.error('AUDIT', 'Failed to persist Turso admin audit log', error);
+  } catch {
+    logger.error('AUDIT', 'Failed to persist Turso admin audit log');
   }
 }
 
