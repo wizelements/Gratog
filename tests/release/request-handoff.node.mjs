@@ -110,3 +110,20 @@ test('both product detail and catalog variants use the same handoff gate', () =>
   }
 });
 
+
+test('a size inquiry retains the requested label, displayed estimate and market without a claim of stock',async()=>{
+  const {sizeInquiryHref,sizeInquiryText}=await import('../../lib/request-handoff.mjs');
+  const link=sizeInquiryHref('kissed-by-gods','64oz',4796,'serenbe',null);
+  const url=new URL(link,'https://example.invalid');
+  assert.equal(url.pathname,'/contact');
+  assert.equal(url.searchParams.get('market'),'serenbe');
+  assert.equal(url.searchParams.get('product'),'kissed-by-gods');
+  const text=sizeInquiryText(url.searchParams,'Kissed by Gods','Serenbe Farmers Market');
+  assert.match(text,/64 oz Kissed by Gods at Serenbe Farmers Market/);
+  assert.match(text,/\$47\.96/);
+  assert.doesNotMatch(text,/\$11\.99|16 oz|reserved|charged/i);
+  const bad=new URL(sizeInquiryHref('x','a\nb',-1,null,'delivery'),'https://example.invalid');
+  assert.equal(bad.searchParams.has('size'),false);
+  assert.equal(bad.searchParams.has('seenCents'),false);
+  assert.match(sizeInquiryText(bad.searchParams,'This flavor'),/for delivery/);
+});

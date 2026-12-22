@@ -353,7 +353,7 @@ try {
   // order, no Square payment or capacity claim.
   const nonmarketRequest={
     requestId:randomUUID(),
-    items:[{slug:'calm-waters',quantity:2,priceCents:1,expectedUnitPriceCents:1199},
+    items:[{slug:'apg',quantity:2,priceCents:1,expectedUnitPriceCents:1299},
       {slug:'herbal-vibe',quantity:1,priceCents:1,expectedUnitPriceCents:1599}],
     customer:{name:'Isolated QA',email:'multi@qa-sandbox.invalid'},
     fulfillmentType:'pickup',pickup:{locationId:'browns-mill',date:(() => {
@@ -373,14 +373,16 @@ try {
   check('Stale estimate requires review',stale.status===422 && stale.data.code==='PRICE_CHANGED');
   const size=await post('/api/order-requests',{...nonmarketRequest,items:[{slug:'kissed-by-gods',quantity:1,size:'64 oz',expectedUnitPriceCents:4796}]});
   check('Unsupported size cannot become the standard bottle',size.status===422 && size.data.code==='SIZE_REQUIRES_INQUIRY');
+  const marketOnly=await post('/api/order-requests',{...nonmarketRequest,items:[{slug:'kissed-by-gods',quantity:1,expectedUnitPriceCents:1199}]});
+  check('Market-only drinks cannot be converted to Browns Mill pickup',marketOnly.status===422 && marketOnly.data.code==='MARKET_FLOW_REQUIRED');
   const multi=await post('/api/order-requests',nonmarketRequest);
   check('Saved 2-product nonmarket request stays unpaid',
     multi.status===201&&multi.data.success===true&&multi.data.paymentStatus==='not_charged'&&
-      multi.data.merchandiseTotalCents===3997,
+      multi.data.merchandiseTotalCents===4197,
     {status:multi.status,total:multi.data.merchandiseTotalCents});
   const multiRecord=(await requestRows(multi.data.requestId))[0];
   check('Nonmarket libSQL record includes all merchant-priced cart lines and prevents phantom reservation',
-    multiRecord?.items?.length===2&&multiRecord?.items?.[0]?.unitPriceCents===1199&&
+    multiRecord?.items?.length===2&&multiRecord?.items?.[0]?.unitPriceCents===1299&&
       multiRecord?.items?.[1]?.unitPriceCents===1599&&multiRecord?.capacityReserved===false&&
       multiRecord?.paymentStatus==='not_charged'&&!multiRecord?.squarePaymentId);
   check('No unconfigured Square Text Us page is represented as verified',
@@ -430,7 +432,7 @@ try {
     readback.rows[0].message===contact.message && readback.rows[0].notification_status==='unavailable');
   check('Changed contact retry is rejected',(await post('/api/contact',{...contact,message:'Different inquiry'})).status===409);
   const multiChanged=await post('/api/order-requests',{
-    ...nonmarketRequest,items:[{slug:'calm-waters',quantity:3,expectedUnitPriceCents:1199}],
+    ...nonmarketRequest,items:[{slug:'apg',quantity:3,expectedUnitPriceCents:1299}],
   });
   check('Changed cart cannot silently reuse existing request ID',
     multiChanged.status===409&&multiChanged.data.code==='IDEMPOTENCY_CONFLICT');

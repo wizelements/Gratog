@@ -6,7 +6,7 @@ import Link from 'next/link';
 import QuickAddButton from './QuickAddButton';
 import VariantSelector from './VariantSelector';
 import ProductVisual from './ProductVisual';
-import { canSelectOrderVariant } from '@/lib/request-handoff.mjs';
+import { canSelectOrderVariant, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 import { getCanonicalProductCategoryIcon, getCanonicalProductCategoryLabel } from '@/lib/storefront-query';
 
 export default function EnhancedProductCard({ product }) {
@@ -94,7 +94,7 @@ export default function EnhancedProductCard({ product }) {
         )}
 
         {hasMultipleVariants && !allowVariantSelection && (
-          <p className="mb-3 text-sm text-stone-600">Other sizes may be available. <Link href="/contact?request=product-size" className="font-semibold underline">Ask us about other sizes</Link>.</p>
+          <p className="mb-3 text-sm text-stone-600">Other sizes may be available. <Link href={sizeInquiryHref(product.slug || product.id)} className="font-semibold underline">Ask us about other sizes</Link>.</p>
         )}
         {hasMultipleVariants && allowVariantSelection && (
           <div className="mb-3">
@@ -121,3 +121,4 @@ export default function EnhancedProductCard({ product }) {
     </Card>
   );
 }
+

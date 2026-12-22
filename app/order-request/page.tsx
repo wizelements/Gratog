@@ -4,10 +4,10 @@ import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
-import { requestOption } from '@/lib/commerce/request-options';
-import { initialRequestFulfillment } from '@/lib/request-handoff.mjs';
+import { marketInquiryOnly, requestOption } from '@/lib/commerce/request-options';
+import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
-const MENU = [
+const FLAVORS = [
   {slug:'calm-waters',name:'Calm Waters',price:11.99},
   {slug:'supplemint',name:'SuppleMint',price:11.99},
   {slug:'gracious-roots',name:'Gracious Roots',price:11.99},
@@ -18,12 +18,15 @@ const MENU = [
   {slug:'herbal-vibe',name:'Herbal Vibe',price:15.99},
   {slug:'soursop-chai-gel',name:'Soursop Chai Gel (16 oz)',price:36},
 ] as const;
+const MENU=FLAVORS.filter(item=>!marketInquiryOnly(item.slug));
+const MARKET=FLAVORS.filter(item=>marketInquiryOnly(item.slug));
 type Method='pickup'|'delivery'|'shipping';
 const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-stone-950';
 
 function Form() {
   const query=useSearchParams();
   const requested=query.get('product')||'';
+  const ambiguous=['product','market','marketId','size','variationId','variant','fulfillment'].some(key=>query.getAll(key).length>1);
   const carriesSize=['size','variant','variationId','variantId','variation','catalogObjectId'].some(key=>query.has(key));
   const market=query.get('market')||query.get('marketId')||'';
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
@@ -63,7 +66,7 @@ function Form() {
         body:JSON.stringify({
           requestId,items:items.map(item=>({slug:item.slug,quantity:item.quantity,
             expectedUnitPriceCents:Math.round(item.price*100),
-            ...(item.slug==='kissed-by-gods'?{variationId:requestOption(item.slug)?.id,size:'16 oz'}:{}),
+            ...(requestOption(item.slug)?{variationId:requestOption(item.slug)?.id,size:requestOption(item.slug)?.label}:{}),
           })),
           customer:{name,email,phone},
           fulfillmentType:method,
@@ -80,13 +83,23 @@ function Form() {
     } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
   }
-  if(market || carriesSize || (requested && !MENU.some(item=>item.slug===initialSlug))) {
-    const params=new URLSearchParams({request:market?'market-preorder':'product-size',product:requested});
+  if(!ambiguous && !carriesSize && marketInquiryOnly(initialSlug)) {
+    const params=new URLSearchParams({product:initialSlug});
     if(market)params.set('market',market);
+    return <main className="mx-auto max-w-xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Check market pickup</h1>
+      <p>{MARKET.find(item=>item.slug===initialSlug)?.name || 'This flavor'} uses market pickup. No delivery or other pickup has been selected.</p>
+      <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 text-white" href={'/preorder?'+params.toString()}>View market options</Link>
+    </main>;
+  }
+  if(ambiguous || market || carriesSize || (requested && !MENU.some(item=>item.slug===initialSlug))) {
+    const selection=query.get('size')||query.get('variant')||query.get('variation')||query.get('variationId')||query.get('variantId')||query.get('catalogObjectId');
+    const displayed=query.has('price')?Math.round(Number(query.get('price'))*100):Number(query.get('seenCents')||query.get('priceCents'));
+    const href=ambiguous?'/contact#send-message':sizeInquiryHref(requested,selection,displayed,market,method);
     return <main className="mx-auto max-w-xl space-y-5 p-6">
       <h1 className="text-2xl font-bold">Let’s check the details first</h1>
       <p>We can’t confirm this {market?'market pickup':carriesSize?'size':'product'} on the standard request form. Your selection has not been changed or reserved.</p>
-      <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white" href={'/contact?'+params.toString()+'#send-message'}>Ask us about availability</Link>
+      <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white" href={href}>Ask us about availability</Link>
     </main>;
   }
   if(result){
@@ -132,12 +145,19 @@ function Form() {
           Picking up at Serenbe? See the <Link href="/preorder" className="font-semibold underline">market menu</Link>.
         </p>
       </header>
-      <p className="text-sm">Need another size? <Link className="font-semibold underline" href={'/contact?request=product-size&product='+encodeURIComponent(requested)+'#send-message'}>Ask about sizes and pricing</Link>.</p>
+      {MARKET.length>0&&<details className="rounded-xl border border-emerald-200 bg-white p-4">
+        <summary className="cursor-pointer font-semibold text-emerald-900">Looking for a market lemonade?</summary>
+        <p className="my-2 text-sm">Check the market and ask about availability before planning your pickup.</p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-2">{MARKET.map(item=><li key={item.slug}>
+          <Link className="block py-2 text-sm underline" href={'/preorder?product='+encodeURIComponent(item.slug)}>{item.name}</Link>
+        </li>)}</ul>
+      </details>}
+      <p className="text-sm">Need another size? <Link className="font-semibold underline" href={sizeInquiryHref(items.length===1?items[0].slug:requested,null,null,null,method)}>Ask about sizes and pricing</Link>.</p>
       <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">1. What would you like?</legend>
         <div className="space-y-4">
           {MENU.map(item=><label key={item.slug} className="flex items-center justify-between gap-4 border-b border-stone-100 pb-3">
-            <span className="text-sm"><strong>{item.name}{item.slug==='kissed-by-gods'?' · 16 oz':''}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
+            <span className="text-sm"><strong>{item.name}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
             <input aria-label={`Quantity of ${item.name}`} type="number" inputMode="numeric"
               min={0} max={32} value={quantities[item.slug]||0}
               onChange={e=>{setQuantities(q=>({...q,[item.slug]:Math.max(0,Math.min(32,Number(e.target.value)||0))}));attempt.current=null;}}

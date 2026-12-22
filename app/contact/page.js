@@ -9,7 +9,7 @@ import { Mail, MapPin, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import { getProductBySlugOrId } from '@/data/products';
 import { getActiveMarketPickups } from '@/data/markets';
-import { marketContactMessage } from '@/lib/request-handoff.mjs';
+import { marketContactMessage, sizeInquiryText } from '@/lib/request-handoff.mjs';
 import {
   CONTACT_PHONE_DISPLAY,
   CONTACT_PHONE_HREF,
@@ -50,20 +50,22 @@ export default function ContactPage() {
         message: 'Hi! Could you tell me if Monday pickup between 12 and 5 PM near Browns Mill is available? Thanks!',
       }));
     }
+    const knownName = {'apg':'Always Pursue Gratitude','always-pursue-gratitude':'Always Pursue Gratitude',
+      'herbal-vibe':'Herbal Vibe','soursop-chai-gel':'Soursop Chai Gel','pineapple-mango-lemonade':'Pineapple Mango Lemonade'};
+    const key = params.get('product') || '';
+    const name = getProductBySlugOrId(key)?.name || (Object.prototype.hasOwnProperty.call(knownName,key) ? knownName[key] : '');
     if (params.get('request') === 'product-size') {
-      const product = getProductBySlugOrId(params.get('product') || '');
       setIsWebsiteMessage(true);
       setFormData(current => ({...current, subject:'Question about product sizes',
-        message: 'Hi! Can you confirm the sizes, pricing and availability' + (product ? ' for ' + product.name : '') + '?'}));
+        message: sizeInquiryText(params, name)}));
     }
     if (params.get('request') === 'market-preorder') {
-      const product = getProductBySlugOrId(params.get('product') || '');
       const market = getActiveMarketPickups().find((item) => item.id === params.get('market'));
       setIsWebsiteMessage(true);
       setFormData((current) => ({
         ...current,
         subject: current.subject || 'Question about market availability',
-        message: current.message || marketContactMessage(product?.name, market?.name),
+        message: current.message || (params.has('size') ? sizeInquiryText(params, name, market?.name) : marketContactMessage(name, market?.name)),
       }));
     }
   }, []);

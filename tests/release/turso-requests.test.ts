@@ -29,7 +29,7 @@ beforeAll(async()=>{
 afterAll(async()=>{state.db.close();await rm(folder,{recursive:true,force:true,maxRetries:6,retryDelay:200});});
 beforeEach(()=>{state.loggedIn=false;state.verified=false;state.role='admin';state.ack.mockReset().mockResolvedValue(null);state.owner.mockReset().mockResolvedValue(undefined);});
 
-const line={slug:'kissed-by-gods',quantity:1,expectedUnitPriceCents:1199,variationId:'24IR66LLZDKD2NMM3FI4JKPG',size:'16 oz'};
+const line={slug:'apg',quantity:1,expectedUnitPriceCents:1299,variationId:'WFUWO7VQM4BDOYPEBPENPAMP',size:'Regular'};
 const valid={requestId:randomUUID(),items:[line],customer:{name:'Fixture',email:'fixture@example.invalid'},
   fulfillmentType:'delivery',address:{street:'123 Example Street',city:'Atlanta',state:'GA',zip:'30315'},
   deliveryTimeSlot:'12-15',preorderAcknowledged:true,confirmedFulfillment:true,preorderTermsVersion:'2026-10-31'};
@@ -52,6 +52,8 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
     ];
     for (const item of invalid) expect((await post({...valid,items:[item]})).status).toBe(422);
     expect((await post({...valid,market:'serenbe'})).status).toBe(422);
+    const onlyMarket=await post({...valid,items:[{slug:'kissed-by-gods',quantity:1,expectedUnitPriceCents:1199}]});
+    expect((await onlyMarket.json()).code).toBe('MARKET_FLOW_REQUIRED');
     expect(state.ack).not.toHaveBeenCalled();
     expect(state.owner).not.toHaveBeenCalled();
   });
@@ -60,8 +62,8 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
     const saved=await post(request);
     expect(saved.status).toBe(201);
     const data=await saved.json();
-    expect(data).toMatchObject({success:true,paymentStatus:'not_charged',merchandiseTotalCents:1199,emailStatus:'unavailable'});
-    expect(data.items[0]).toMatchObject({variationId:line.variationId,size:'16 oz',unitPriceCents:1199});
+    expect(data).toMatchObject({success:true,paymentStatus:'not_charged',merchandiseTotalCents:1299,emailStatus:'unavailable'});
+    expect(data.items[0]).toMatchObject({variationId:line.variationId,size:'Regular',unitPriceCents:1299});
     expect((await post(request)).status).toBe(200);
     expect((await post({...request,items:[{...line,quantity:2}]})).status).toBe(409);
     expect(state.ack).toHaveBeenCalledTimes(1);
@@ -111,8 +113,12 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
     expect((await response.json()).emailStatus).toBe('unavailable');
   });
   it('preserves size, market and price conflicts at cart review',()=>{
-    const cart={...line,name:'Kissed by Gods',price:11.99,priceCents:1199};
+    const cart={...line,name:'Always Pursue Gratitude',price:12.99,priceCents:1299};
     expect(checkCartLine(cart)).toBe('ok');
+    expect(checkCartLine({...cart,variantLabel:'Regular',size:'64 oz'})).toBe('size');
+    expect(checkCartLine({...cart,variant:{id:'legacy-large',name:'64 oz',price:47.96}})).toBe('size');
+    expect(checkCartLine({...cart,catalogObjectId:'unrelated'})).toBe('size');
+    expect(checkCartLine({...cart,slug:'kissed-by-gods'})).toBe('market');
     expect(checkCartLine({...cart,price:47.96})).toBe('price');
     expect(checkCartLine({...cart,marketExclusive:true})).toBe('market');
     expect(checkCartLine({...cart,variationId:'VSZHBA37GKBBUNT5ESKGGBW2',size:'64 oz',price:47.96,priceCents:4796})).toBe('size');

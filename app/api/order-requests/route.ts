@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { requestDatabase } from '@/lib/commerce/request-database.mjs';
 import { ensureRequests, saveRequest, setReceiptStatus } from '@/lib/commerce/turso-requests.mjs';
 import { acknowledgeRequest, alertRequestOwner } from '@/lib/commerce/request-notifications';
+import { marketInquiryOnly } from '@/lib/commerce/request-options';
 import { rateLimitByIp } from '@/lib/rate-limit';
 import { verifiedSquareSmsHref } from '@/lib/square-messages-contact';
 import {
@@ -26,6 +27,9 @@ export async function POST(request: NextRequest) {
   let draft: ReturnType<typeof validatedRequest>;
   try {
     draft = validatedRequest(body);
+    if (draft.items.some(line=>marketInquiryOnly(line.slug))) {
+      return fail('MARKET_FLOW_REQUIRED','Please use market options to ask about these flavors.');
+    }
     if ((body as {items:Array<Record<string,unknown>>}).items.some(line => !Number.isSafeInteger(line.expectedUnitPriceCents))) {
       return fail('PRICE_REVIEW_REQUIRED', 'Refresh the request form and review the current estimate.');
     }
