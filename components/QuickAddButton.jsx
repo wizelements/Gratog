@@ -100,6 +100,16 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
     );
   }
 
+  if (requiresMarketPickup) {
+    const productKey = product?.slug || product?.curatedProductId || product?.id || '';
+    const href = `/preorder?product=${encodeURIComponent(productKey)}&utm_source=homepage_product`;
+    return (
+      <Button asChild variant={variant} className={`relative ${className}`}>
+        <Link href={href}>View market options</Link>
+      </Button>
+    );
+  }
+
   if (!checkoutReady) {
     const productHref = product?.slug || product?.id ? `/product/${product.slug || product.id}` : '/catalog';
 
@@ -114,18 +124,6 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
         <Link href={approved ? requestHref : productHref}>
           {approved ? 'Request preorder — no charge' : 'View details'}
         </Link>
-      </Button>
-    );
-  }
-
-  if (requiresMarketPickup) {
-    // Market-only products must enter the market preorder journey; writing them
-    // straight into the general cart bypasses pickup selection and minimums.
-    const productKey = product?.slug || product?.curatedProductId || product?.id || '';
-    const href = `/preorder?product=${encodeURIComponent(productKey)}&utm_source=homepage_product`;
-    return (
-      <Button asChild variant={variant} className={`relative ${className}`}>
-        <Link href={href}>Preorder for market pickup</Link>
       </Button>
     );
   }
