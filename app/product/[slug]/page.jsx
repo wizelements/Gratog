@@ -42,6 +42,11 @@ function serializeVariation(variation) {
     priceCents: variation.priceCents,
     sku: variation.sku,
     stock: variation.stock,
+    inventoryVerified: variation.inventoryVerified === true,
+    inStock: variation.inStock,
+    soldOut: variation.soldOut,
+    inventoryStatus: variation.inventoryStatus,
+    availability: variation.availability,
   };
 }
 
@@ -101,6 +106,10 @@ function serializeProductForClient(sourceProduct) {
     price,
     priceCents: product.priceCents,
     stock: product.stock,
+    inStock: product.inStock,
+    inventoryVerified: product.inventoryVerified === true,
+    inventoryStatus: product.inventoryStatus,
+    availability: product.availability,
     isPreorder: product.isPreorder,
     sku: product.sku,
     catalogObjectId: product.catalogObjectId,
