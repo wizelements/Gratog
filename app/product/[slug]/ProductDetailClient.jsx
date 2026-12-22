@@ -41,7 +41,7 @@ export default function ProductDetailClient({ product, slug }) {
   const showMarketLeadCapture = Boolean(product) && !isArchived && (!checkoutReady || isMarketOnly || !canAddToCart);
   const preorderSource = encodeURIComponent(product?.slug || product?.id || slug || 'product_detail');
   const isBlueLotus = product?.slug === 'blue-lotus' || product?.slug === 'blue-lotus-gel';
-  const needsOrderRequest = !checkoutReady || (!isMarketOnly && !canAddToCart);
+  const needsOrderRequest = !isMarketOnly && !canAddToCart;
   const preorderHref = isBlueLotus
     ? '/request-a-flavor?product=blue-lotus-gel'
     : needsOrderRequest
@@ -433,7 +433,7 @@ export default function ProductDetailClient({ product, slug }) {
                         href={preorderHref}
                         onClick={() => track('product_preorder_click', { productId: product.id || product.slug, productName: product.name, source: 'product_market_fallback' })}
                       >
-                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : needsOrderRequest ? 'Request this item — no charge' : 'Reserve for pickup'}
+                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : needsOrderRequest ? 'Request this item — no charge' : 'View market options'}
                       </Link>
                     </Button>
                     <Button asChild variant="outline" className="h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
@@ -691,7 +691,7 @@ export default function ProductDetailClient({ product, slug }) {
               onClick={() => track('product_preorder_click', { productId: product.id || product.slug, productName: product.name, source: 'product_mobile_sticky' })}
               className="h-12 rounded-full bg-emerald-700 px-6 py-3 text-center font-semibold text-white hover:bg-emerald-800"
             >
-              {isBlueLotus ? 'Request 16 oz' : needsOrderRequest ? 'Request — no charge' : 'Reserve'}
+              {isBlueLotus ? 'Request 16 oz' : needsOrderRequest ? 'Request — no charge' : 'Market options'}
             </Link>
           )}
         </div>
