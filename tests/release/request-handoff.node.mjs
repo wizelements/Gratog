@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSelectOrderVariant, initialRequestFulfillment } from '../../lib/request-handoff.mjs';
+import { readFileSync } from 'node:fs';
+import { canSelectOrderVariant, hasPositiveCheckoutStock, initialRequestFulfillment, isArchivedProduct, marketPreorderHref, marketContactHref, marketContactMessage } from '../../lib/request-handoff.mjs';
 
 test('request-only and unavailable products cannot select a size that gets lost', () => {
   assert.equal(canSelectOrderVariant({checkoutReady:false,stock:10}), false);
   assert.equal(canSelectOrderVariant({stock:0}), false);
-  assert.equal(canSelectOrderVariant({stock:2,checkoutReady:true}), true);
+  assert.equal(canSelectOrderVariant({stock:2,checkoutReady:true,inventoryVerified:true}), true);
   assert.equal(canSelectOrderVariant({stock:0,preorderOnly:true}), false);
   assert.equal(canSelectOrderVariant({stock:3,marketPickupOnly:true}), false);
   assert.equal(canSelectOrderVariant(null), false);
@@ -16,3 +17,96 @@ test('requested fulfillment survives the entry link', () => {
   assert.equal(initialRequestFulfillment('unexpected'), 'pickup');
   assert.equal(initialRequestFulfillment(null), 'pickup');
 });
+
+test('an out-of-stock product with genuine 16oz and 64oz variations cannot offer a size that the request form drops', () => {
+  const product = {
+    name: 'Kissed by Gods', checkoutReady: true, inventoryVerified: true, stock: 0,
+    variations: [
+      { id: 'variation-16', name: '16oz', price: 11.99 },
+      { id: 'variation-64', name: '64oz', price: 47.96 },
+    ],
+  };
+  const before = structuredClone(product);
+  assert.equal(canSelectOrderVariant(product), false);
+  assert.deepEqual(product, before, 'selection policy must not mutate variation identities or prices');
+  assert.equal(canSelectOrderVariant({ ...product, stock: 1 }), false, 'unverified variation stock is not treated as available');
+  const verified = product.variations.map(variation => ({ ...variation, inventoryVerified: true, stock: 2 }));
+  assert.equal(canSelectOrderVariant({ ...product, stock: 1, variations: verified }), true, 'individually verified variants retain the selector');
+  assert.equal(canSelectOrderVariant({ ...product, stock: 1, variations: [verified[0], { ...verified[1], stock: 0 }] }), false, 'a sold-out option cannot be offered');
+  assert.equal(canSelectOrderVariant({ ...product, stock: 1, variations: [verified[0], { ...verified[1], soldOut: true }] }), false, 'contradictory variant flags fail closed');
+  assert.equal(canSelectOrderVariant({ ...product, checkoutReady: false, stock: 1 }), false);
+  assert.equal(canSelectOrderVariant({ ...product, stock: 1, marketExclusive: true }), false);
+});
+
+test('curated inactive records remain archived even after merging an active Square record', () => {
+  const mixed = {
+    name: 'Pineapple Basil', category: 'inactive', weeklyStatus: 'inactive',
+    inventoryStatus: 'inactive', seoTitle: 'Archived Product | Taste of Gratitude',
+    checkoutReady: true, stock: 2, variations: [{ id: 'merchant-variant', name: '16oz', price: 11.99 }],
+  };
+  assert.equal(isArchivedProduct(mixed), true);
+  assert.equal(canSelectOrderVariant(mixed), false);
+  assert.equal(isArchivedProduct({ seoTitle: ' Archived Product | Taste of Gratitude' }), true);
+  assert.equal(isArchivedProduct({ squareIsArchived: true }), true);
+  assert.equal(isArchivedProduct({ category: 'lemonades', weeklyStatus: 'active', seoTitle: 'Active drink | Taste of Gratitude' }), false);
+});
+
+test('unknown, contradictory and unverified inventory fail closed', () => {
+  const ready = { checkoutReady: true, inventoryVerified: true, stock: 2, inStock: true };
+  assert.equal(hasPositiveCheckoutStock(ready), true);
+  for (const partial of [
+    { checkoutReady: undefined }, { checkoutReady: false },
+    { inventoryVerified: undefined }, { inventoryVerified: false },
+    { stock: undefined }, { stock: null }, { stock: '' }, { stock: false }, { stock: [2] }, { stock: 'not a number' },
+    { stock: 0 }, { stock: -1 }, { soldOut: true }, { inStock: false },
+    { inventoryStatus: 'sold_out' }, { inventoryStatus: 'inactive' },
+    { availability: 'unverified' }, { availability: 'unavailable' },
+  ]) {
+    assert.equal(hasPositiveCheckoutStock({ ...ready, ...partial }), false, JSON.stringify(partial));
+    assert.equal(canSelectOrderVariant({ ...ready, ...partial }), false, JSON.stringify(partial));
+  }
+  assert.equal(hasPositiveCheckoutStock({ ...ready, stock: '2' }), true);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 0, inventoryVerified: true }] }), false);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 2, inventoryVerified: false }] }), false);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 2, inventoryVerified: true, soldOut: true }] }), false);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 2, inventoryVerified: true }] }), true);
+});
+
+test('market preorder links carry the product slug through URL encoding', () => {
+  const href = new URL(marketPreorderHref('kissed-by-gods'), 'https://example.test');
+  assert.equal(href.pathname, '/preorder');
+  assert.equal(href.searchParams.get('product'), 'kissed-by-gods');
+  assert.equal(new URL(marketPreorderHref('tea & mint'), 'https://example.test').searchParams.get('product'), 'tea & mint');
+});
+
+test('the contact fallback preserves product and market without promising a reservation', () => {
+  const url = new URL(marketContactHref('kissed-by-gods', 'serenbe'), 'https://example.test');
+  assert.equal(url.searchParams.get('product'), 'kissed-by-gods');
+  assert.equal(url.searchParams.get('market'), 'serenbe');
+  assert.equal(url.searchParams.get('request'), 'market-preorder');
+  const text = marketContactMessage('Kissed by Gods', 'Serenbe Farmers Market');
+  assert.match(text, /Kissed by Gods.*Serenbe Farmers Market/);
+  assert.match(text, /confirm the details and price/);
+  assert.doesNotMatch(text, /confirmed|reserved|paid/i);
+});
+
+test('both product detail and catalog variants use the same handoff gate', () => {
+  const source = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+  const detail = source('app/product/[slug]/ProductDetailClient.jsx');
+  const page = source('app/product/[slug]/page.jsx');
+  assert.match(detail, /const canAddToCart = canSelectOrderVariant\(product\)/);
+  assert.match(detail, /marketPreorderHref\(product\?\.slug \|\| product\?\.id \|\| slug\)/);
+  assert.match(detail, /const needsOrderRequest = !isMarketOnly && !canAddToCart/);
+  assert.match(detail, /needsOrderRequest \? 'Request — no charge' : 'Market options'/);
+  assert.match(detail, /\/request-a-flavor\?product=blue-lotus-gel/);
+  assert.match(detail, /!isArchived && !canAddToCart && product\.variations/);
+  assert.match(detail, /isArchived \? \(/);
+  assert.match(page, /isArchived: isArchivedProduct\(product\)/);
+  assert.match(page, /inventoryVerified: product\.inventoryVerified === true/);
+  assert.match(page, /inventoryStatus: product\.inventoryStatus/);
+  assert.match(source('components/QuickAddButton.jsx'), /const checkoutReady = hasPositiveCheckoutStock\(product\)/);
+  for (const file of ['components/ProductCard.jsx', 'components/EnhancedProductCard.jsx']) {
+    assert.match(source(file), /const allowVariantSelection = canSelectOrderVariant\(product\)/);
+  }
+});
+

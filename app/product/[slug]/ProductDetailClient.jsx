@@ -17,6 +17,7 @@ import { getTrustedProductImages } from '@/lib/product-visual';
 import { track } from '@/utils/analytics';
 import RetentionForm from '@/components/RetentionForm';
 import { getActiveProducts, getProductBySlugOrId } from '@/data/products';
+import { canSelectOrderVariant, hasPositiveCheckoutStock, isArchivedProduct, marketPreorderHref } from '@/lib/request-handoff.mjs';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://tasteofgratitude.shop';
 
@@ -26,23 +27,26 @@ export default function ProductDetailClient({ product, slug }) {
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
   const [activeTab, setActiveTab] = useState('flavor');
-  const checkoutReady = product?.checkoutReady !== false;
+  const checkoutReady = hasPositiveCheckoutStock(product);
   const isMarketOnly = Boolean(
     product?.marketPickupOnly ||
+    product?.marketExclusive ||
     product?.preorderOnly ||
     product?.isPreorder ||
     product?.fulfillmentType === 'market_pickup' ||
     product?.fulfillmentType === 'market_pickup_only'
   );
-  const showMarketLeadCapture = Boolean(product) && (!checkoutReady || isMarketOnly);
-  const canAddToCart = Boolean(product) && checkoutReady && !isMarketOnly;
+  const isArchived = isArchivedProduct(product);
+  const canAddToCart = canSelectOrderVariant(product);
+  const showMarketLeadCapture = Boolean(product) && !isArchived && (!checkoutReady || isMarketOnly || !canAddToCart);
   const preorderSource = encodeURIComponent(product?.slug || product?.id || slug || 'product_detail');
   const isBlueLotus = product?.slug === 'blue-lotus' || product?.slug === 'blue-lotus-gel';
-  const preorderHref = !checkoutReady
-    ? `/order-request?product=${preorderSource}`
-    : isBlueLotus
-      ? '/request-a-flavor?product=blue-lotus-gel'
-      : `/preorder?utm_source=product_${preorderSource}&utm_campaign=weekly_menu_drop`;
+  const needsOrderRequest = !isMarketOnly && !canAddToCart;
+  const preorderHref = isBlueLotus
+    ? '/request-a-flavor?product=blue-lotus-gel'
+    : needsOrderRequest
+      ? `/order-request?product=${preorderSource}`
+      : marketPreorderHref(product?.slug || product?.id || slug);
   const productCategoryLabel = product?.categoryLabel || product?.displayCategory || product?.category || product?.intelligentCategory || 'Weekly market item';
 
   // Set default variation on mount
@@ -144,7 +148,7 @@ export default function ProductDetailClient({ product, slug }) {
   };
 
   const displayPrice = selectedVariation?.price || product.price;
-  const stockStatus = product.stock > 0 ? 'in_stock' : product.isPreorder ? 'preorder' : 'out_of_stock';
+  const stockStatus = checkoutReady ? (product.isPreorder ? 'preorder' : 'in_stock') : 'out_of_stock';
   const schemaAvailability = stockStatus === 'preorder'
     ? 'https://schema.org/PreOrder'
     : stockStatus === 'in_stock'
@@ -321,7 +325,7 @@ export default function ProductDetailClient({ product, slug }) {
             )}
 
             {/* Variations (only when multiple options exist or not Blue Lotus) */}
-            {!canAddToCart && product.variations?.length > 1 && (
+            {!isArchived && !canAddToCart && product.variations?.length > 1 && (
               <p className="text-sm text-stone-600">Other sizes may be available. <Link href="/contact?request=product-size" className="font-semibold underline">Ask us about other sizes</Link>.</p>
             )}
             {canAddToCart && (product.slug !== 'blue-lotus' || product.variations?.length !== 1) &&
@@ -377,7 +381,14 @@ export default function ProductDetailClient({ product, slug }) {
 
             {/* Actions */}
             <div>
-              {canAddToCart ? (
+              {isArchived ? (
+                <div className="space-y-4 rounded-2xl border border-stone-200 bg-stone-50 p-4">
+                  <p className="font-semibold text-stone-950">This item is archived and unavailable to order.</p>
+                  <Button asChild className="h-11 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
+                    <Link href="/weekly-menu">View this week’s menu</Link>
+                  </Button>
+                </div>
+              ) : canAddToCart ? (
                 <Button
                   onClick={handleAddToCart}
                   disabled={isAdding || (!selectedVariation && product.variations?.length > 0)}
@@ -422,7 +433,7 @@ export default function ProductDetailClient({ product, slug }) {
                         href={preorderHref}
                         onClick={() => track('product_preorder_click', { productId: product.id || product.slug, productName: product.name, source: 'product_market_fallback' })}
                       >
-                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : !checkoutReady ? 'Request this item — no charge' : 'Reserve for pickup'}
+                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : needsOrderRequest ? 'Request this item — no charge' : 'View market options'}
                       </Link>
                     </Button>
                     <Button asChild variant="outline" className="h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
@@ -659,7 +670,14 @@ export default function ProductDetailClient({ product, slug }) {
             <p className="truncate text-sm font-semibold text-gray-900">{product.name}</p>
             <p className="text-sm font-bold text-emerald-700">${displayPrice?.toFixed?.(2) || '0.00'}</p>
           </div>
-          {canAddToCart ? (
+          {isArchived ? (
+            <Link
+              href="/weekly-menu"
+              className="h-12 rounded-full bg-emerald-700 px-6 py-3 text-center font-semibold text-white hover:bg-emerald-800"
+            >
+              View this week’s menu
+            </Link>
+          ) : canAddToCart ? (
             <button
               onClick={handleAddToCart}
               disabled={isAdding}
@@ -673,7 +691,7 @@ export default function ProductDetailClient({ product, slug }) {
               onClick={() => track('product_preorder_click', { productId: product.id || product.slug, productName: product.name, source: 'product_mobile_sticky' })}
               className="h-12 rounded-full bg-emerald-700 px-6 py-3 text-center font-semibold text-white hover:bg-emerald-800"
             >
-              {isBlueLotus ? 'Request 16 oz' : 'Reserve'}
+              {isBlueLotus ? 'Request 16 oz' : needsOrderRequest ? 'Request — no charge' : 'Market options'}
             </Link>
           )}
         </div>
@@ -681,3 +699,4 @@ export default function ProductDetailClient({ product, slug }) {
     </div>
   );
 }
+

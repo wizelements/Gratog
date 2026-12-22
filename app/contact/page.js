@@ -7,6 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Mail, MapPin, Phone } from 'lucide-react';
 import { toast } from 'sonner';
+import { getProductBySlugOrId } from '@/data/products';
+import { getActiveMarketPickups } from '@/data/markets';
+import { marketContactMessage } from '@/lib/request-handoff.mjs';
 import {
   CONTACT_PHONE_DISPLAY,
   CONTACT_PHONE_HREF,
@@ -43,6 +46,16 @@ export default function ContactPage() {
         ...current,
         subject: 'Question about Monday Browns Mill pickup',
         message: 'Hi! Could you tell me if Monday pickup between 12 and 5 PM near Browns Mill is available? Thanks!',
+      }));
+    }
+    if (params.get('request') === 'market-preorder') {
+      const product = getProductBySlugOrId(params.get('product') || '');
+      const market = getActiveMarketPickups().find((item) => item.id === params.get('market'));
+      setIsWebsiteMessage(true);
+      setFormData((current) => ({
+        ...current,
+        subject: current.subject || 'Question about market availability',
+        message: current.message || marketContactMessage(product?.name, market?.name),
       }));
     }
   }, []);
