@@ -33,7 +33,20 @@ async function go(page,path) {
   const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:90000});
   assert.equal(response?.status(),200);
 }
+// Next development mode alone forces PWADiagnostics over the lower half of a phone.
+// Move only that read-only debug panel into normal flow. Keep real navigation,
+// cookie prompts, submission controls and all Playwright actionability checks.
+async function position(page,target) {
+  const panel=page.getByRole('heading',{name:'PWA Status',exact:true});
+  if (await panel.count()) await panel.evaluate(el=>{
+    const debug=el.parentElement;
+    if(debug?.classList.contains('z-[9999]') && !debug.querySelector('button,input,a'))
+      debug.style.position='static';
+  });
+  await target.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
+}
 async function submit(page,button,path) {
+  await position(page,button);
   const [reply]=await Promise.all([
     page.waitForResponse(r=>r.url()===origin+path && r.request().method()==='POST',{timeout:60000}),
     button.click(),
@@ -91,8 +104,13 @@ try {
       await form.getByLabel(label,{exact:true}).fill(value);
     }
     await expect(send).toBeDisabled();
+    await position(page,form.getByRole('checkbox'));
     await form.getByRole('checkbox').check();
     await expect(form.getByRole('checkbox')).toBeChecked();
+    await expect(send).toBeEnabled();
+    await form.getByLabel('Email',{exact:true}).fill('not-an-email');
+    await expect(send).toBeDisabled();
+    await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
     const saved=await submit(page,send,'/api/order-requests');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
@@ -109,17 +127,22 @@ try {
     assert.equal(row.squarePaymentId,null);
     assert.equal(row.squareOrderId,null);
     await check(page);
-    await page.getByRole('link',{name:'Check the current menu for another request'}).click();
+    const back=page.getByRole('link',{name:'Check the current menu for another request'});
+    await position(page,back);
+    await back.click();
     await page.getByRole('heading',{name:'The weekly menu is being confirmed'}).waitFor();
     console.log('QA viewport',width,'testing 64 oz inquiry at Serenbe');
     await go(page,'/order-request?product=kissed-by-gods&market=serenbe&size=64oz&price=47.96');
-    await page.getByRole('link',{name:'Ask us about availability'}).click();
+    const ask=page.getByRole('link',{name:'Ask us about availability'});
+    await position(page,ask);
+    await ask.click();
+    await page.waitForURL(url=>url.origin===origin&&url.pathname==='/contact',{timeout:60000});
     const inquiry=page.locator('#send-message');
-    await expect(inquiry.locator('[name=message]')).toHaveValue(/64 oz Kissed by Gods at Serenbe Farmers Market.*\$47\.96/);
+    await expect(inquiry.locator('[name=message]')).toHaveValue(/64 oz Kissed by Gods at Serenbe Farmers Market.*\$47\.96/,{timeout:45000});
     await inquiry.locator('[name=name]').fill('Browser Fixture');
     await inquiry.locator('[name=email]').fill(email);
     const ack=await submit(page,inquiry.getByRole('button',{name:'Send message'}),'/api/contact');
-    await expect(inquiry.getByRole('status')).toContainText(ack.id.slice(-12));
+    await expect(inquiry.getByRole('status')).toContainText(ack.id.slice(-12),{timeout:30000});
     const contact=await db.execute({sql:'SELECT message,notification_status,notification_id FROM tog_contact_messages WHERE id=?',args:[ack.id]});
     assert.equal(contact.rows.length,1);
     assert.match(contact.rows[0].message,/64 oz Kissed by Gods at Serenbe Farmers Market.*\$47\.96/);

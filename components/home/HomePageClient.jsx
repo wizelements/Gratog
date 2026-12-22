@@ -283,12 +283,12 @@ export default function HomePageClient({
               Tell us what you’d like and where you are. We’ll let you know if delivery is available and confirm the cost before you pay.
             </p>
             <Button asChild className="mt-6 h-12 rounded-full bg-white px-7 font-bold text-emerald-950 hover:bg-emerald-50">
-              <Link href="/order-request">Start an order <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+              <Link href="/order-request?fulfillment=delivery">Request delivery <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
             </Button>
             <div className="mt-6 grid gap-3">
               {[
                 'Choose products from the regular online shop',
-                'Enter your complete delivery address during checkout',
+                'Include your full delivery address in the request',
                 'Review the final total before paying',
               ].map((item) => (
                 <p key={item} className="flex items-start gap-3 text-sm text-emerald-50">
