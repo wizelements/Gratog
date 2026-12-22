@@ -123,7 +123,7 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, weeklyMenu }: 
           </div>
           <aside aria-label="Ingredient note" className="mb-8 max-w-3xl rounded-2xl border border-emerald-900/10 bg-white px-5 py-4 text-sm leading-6 text-stone-700">
             <p className="font-semibold text-stone-950">A note on ingredients</p>
-            <p className="mt-1">Many of our drinks may include lemon, ginger, sea moss, and agave. Ingredients vary by flavor. Please contact us with ingredient questions before ordering.</p>
+            <p className="mt-1">Many of our drinks may include lemon, ginger, sea moss, and agave. Ingredients vary by flavor. Please <Link href="/contact" className="font-semibold text-emerald-800 underline underline-offset-2">contact us</Link> with ingredient questions before ordering.</p>
           </aside>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {weeklyProducts.map((product, index) => (
