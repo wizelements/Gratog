@@ -6,7 +6,7 @@ import Link from 'next/link';
 import QuickAddButton from './QuickAddButton';
 import VariantSelector from './VariantSelector';
 import ProductVisual from './ProductVisual';
-import { canSelectOrderVariant, sizeInquiryHref } from '@/lib/request-handoff.mjs';
+import { canSelectOrderVariant, catalogAvailabilityLabel, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 import { getCanonicalProductCategoryIcon, getCanonicalProductCategoryLabel } from '@/lib/storefront-query';
 
 export default function ProductCard({ product }) {
@@ -27,16 +27,7 @@ export default function ProductCard({ product }) {
     || product.size
     || '';
 
-  const lowStockThreshold = product.lowStockThreshold || 5;
-  const availabilityLabel = product.soldOut || product.inventoryStatus === 'sold_out'
-    ? 'Sold out'
-    : product.preorderOnly || product.isPreorder
-      ? 'Preorder for market pickup'
-      : product.stock !== null && product.stock !== undefined && product.stock <= 0
-        ? 'Preorder for Saturday pickup'
-        : product.stock !== null && product.stock !== undefined && product.stock <= lowStockThreshold
-          ? `Limited stock (${product.stock} left)`
-          : null;
+  const availabilityLabel = catalogAvailabilityLabel(product);
 
   return (
     <Card
@@ -94,12 +85,13 @@ export default function ProductCard({ product }) {
           </p>
         )}
         <p className="mt-3 text-xs font-medium text-emerald-800">
-          Order eligible products online in Georgia; market-only items are pickup only.
+          Georgia orders only. Confirm market pickup before traveling.
         </p>
       </CardContent>
 
       <CardFooter className="px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
         <QuickAddButton
+            displayedOffer={{ price: displayPrice, size: displaySize }}
           product={product}
           selectedVariant={selectedVariant || product.variations?.[0]}
           className="h-11 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800"

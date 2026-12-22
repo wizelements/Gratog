@@ -1,5 +1,6 @@
 // Reference data for uncharged requests only. These IDs do not certify stock,
 // enable checkout, select a weekly menu, or grant a location assignment.
+import { APPROVED_IMAGES } from '@/lib/approved-product-images.mjs';
 import { getProductBySlugOrId } from '@/data/products';
 import { approvedUnitPriceCents } from '@/lib/merchant-pricing';
 
@@ -11,6 +12,14 @@ const standardOptions: Record<string,{id:string;label:string}> = {
   'apg': {id:'WFUWO7VQM4BDOYPEBPENPAMP',label:'Regular'},
   'herbal-vibe': {id:'AS4OJS33FJEHZMJ5W24IJ6TV',label:'Regular'},
 };
+
+// Resolve only exact, independently reviewed item identities. This does not
+// select a variation, authorize a price, or confer purchase eligibility.
+export function requestProductKey(key:string) {
+  const matched = APPROVED_IMAGES.filter(item => item.itemId === key);
+  const slug = matched.length === 1 ? matched[0].slug : key;
+  return slug === 'pineapple-mango' ? 'pineapple-mango-lemonade' : slug;
+}
 
 export function marketInquiryOnly(slug:string) {
   return getProductBySlugOrId(slug)?.marketPickupOnly === true;
@@ -60,16 +69,22 @@ export function reviewCartSelection(line:CartSelection) {
 
 export function readRequestLink(query:Pick<URLSearchParams,'getAll'|'get'|'has'>,slug:string) {
   const idKeys=['variationId','variantId','catalogObjectId'];
-  const labelKeys=['size','variant','variation'];
+  const labelKeys=['size','variant','variation','variantLabel'];
   const prices=['price','priceCents','seenCents'];
-  const keys=['product','market','marketId','fulfillment',...idKeys,...labelKeys,...prices];
+  const marketKeys=['market','marketId','marketLocationId'];
+  const keys=['product',...marketKeys,'fulfillment',...idKeys,...labelKeys,...prices];
   const size=sizeEvidence(slug,idKeys.map(k=>query.get(k)),labelKeys.map(k=>query.get(k)));
   const method=query.get('fulfillment');
-  const market=query.get('market')||query.get('marketId')||'';
+  const markets=marketKeys.flatMap(key=>query.getAll(key));
+  const market=markets.length===1 ? markets[0] : '';
   const quoted=prices.filter(k=>query.has(k));
   const cents=query.has('price')?Math.round(Number(query.get('price'))*100):Number(query.get('priceCents')||query.get('seenCents'));
   const ambiguous=keys.some(k=>query.getAll(k).length>1 || (query.has(k) && !query.get(k)?.trim())) ||
-    (query.has('market')&&query.has('marketId')&&query.get('market')!==query.get('marketId')) ||
+    markets.length>1 ||
+    labelKeys.some(key=>query.has(key) && !/^[a-zA-Z0-9 ._-]{1,48}$/.test(query.get(key)?.trim()||'')) ||
+    idKeys.some(key=>query.has(key) && !knownLabel(slug,query.get(key)||'')) ||
+    (query.has('price') && !/^\d+(?:\.\d{1,2})?$/.test(query.get('price') || '')) ||
+    ['priceCents','seenCents'].some(key => query.has(key) && !/^\d+$/.test(query.get(key) || '')) ||
     (method!==null&&!['pickup','delivery','shipping'].includes(method)) ||
     Boolean(market&&method&&method!=='pickup') || quoted.length>1 ||
     (quoted.length===1 && (!Number.isSafeInteger(cents)||cents<=0||cents>=1000000)) || size.conflict;
