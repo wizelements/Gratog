@@ -31,6 +31,7 @@ import ProductVisual from "@/components/ProductVisual";
 import BundleSuggestions from "@/components/preorder/BundleSuggestions";
 import { nextPreorderPickup } from "@/lib/preorder/market-schedule";
 import { isMarketPreorderPermitted } from "@/lib/preorder/eligibility";
+import { resolvePreorderProductReference } from "@/lib/preorder/product-reference";
 import { track } from "@/utils/analytics";
 
 // Day-of-week labels
@@ -444,14 +445,9 @@ function PreorderPageContent() {
     if (!sourceProduct || !cartReady || loadingProducts ||
         preselectedProductRef.current === sourceProduct) return;
     preselectedProductRef.current = sourceProduct;
-    const requested = sourceProduct.toLowerCase();
-    const found = products.find(item =>
-      item.slug?.toLowerCase() === requested ||
-      item.id.toLowerCase() === requested ||
-      item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') === requested
-    );
+    const found = resolvePreorderProductReference(sourceProduct, products);
     if (!found) {
-      toast.message('This flavor is not available for preorder right now.', {
+      toast.message('We could not confirm that flavor for preorder.', {
         description: 'Browse the other available items or ask us about the next batch.',
       });
       return;
