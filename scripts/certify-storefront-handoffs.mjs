@@ -1,19 +1,34 @@
-// Exercise only the existing job's disposable loopback server, without credentials.
-// The production database and provider code are untouched.
-import { chromium, expect } from '@playwright/test';
+// Exercise the rendered forms only on the sandbox job's loopback server.
+// A separate connection reads the saved records. No Square call, card, or notification.
+import { chromium, expect as playwrightExpect } from '@playwright/test';
+const expect = playwrightExpect.configure({timeout:45000});
+import { createClient } from '@libsql/client';
+import { readFile, realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { saveWeeklyMenu, changeWeeklyPublication } from '../lib/menus/turso-maintenance.mjs';
+
 const origin='http://127.0.0.1:3333';
 const env=process.env;
-
+const localPath=env.TOG_DISPOSABLE_REQUEST_DB;
 const forbidden=['VERCEL','VERCEL_ENV','TURSO_DATABASE_URL','TURSO_AUTH_TOKEN','TURSO_STAGING_AUTH_TOKEN',
   'TURSO_STAGING_DATABASE_URL','RESEND_API_KEY','SQUARE_ACCESS_TOKEN','SQUARE_PRODUCTION_ACCESS_TOKEN'];
 if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONMENT!=='sandbox' ||
    !/^mongodb:\/\/127\.0\.0\.1:27017\/tog_order_sandbox(?:\?|$)/.test(env.MONGODB_URI||'') ||
-   env.MONGO_URL!==env.MONGODB_URI || forbidden.some(key=>env[key]) || !env.GITHUB_ACTIONS) {
-  throw Error('Isolated CI loopback required');
+   env.MONGO_URL!==env.MONGODB_URI || !env.GITHUB_ACTIONS ||
+   !localPath || forbidden.some(key=>env[key]) || !(await realpath(localPath)).startsWith(await realpath(tmpdir())+sep) ||
+   !localPath.endsWith('/requests.db') || (await realpath(localPath))!==localPath || /[?#]/.test(localPath)) {
+  throw Error('Refusing browser QA outside the disposable loopback job');
 }
+const db=createClient({url:'file:'+localPath});
 const browser=await chromium.launch({channel:'chrome'});
+const products=[{id:'kissed-by-gods',slug:'kissed-by-gods',name:'Kissed by Gods'}];
+const zoned=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+const parts=Object.fromEntries(zoned.formatToParts(new Date()).map(p=>[p.type,p.value]));
+const today=new Date(parts.year+'-'+parts.month+'-'+parts.day+'T12:00:00Z');
+const monday=n=>new Date(today.getTime()+(n-(today.getUTCDay()+6)%7)*86400000).toISOString().slice(0,10);
 async function check(page) {
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 }
@@ -45,6 +60,11 @@ async function submit(page,button,path) {
   return data;
 }
 try {
+  await db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, name TEXT, slug TEXT, active INTEGER)');
+  await db.executeMultiple(await readFile(new URL('../db/migrations/0031_weekly_menu_model.sql',import.meta.url),'utf8'));
+  const draft=await saveWeeklyMenu(db,{title:'Disposable test week',imageUrl:'https://example.invalid/menu.png',
+    linkedProducts:['kissed-by-gods'],weekStart:monday(0),weekEnd:monday(6)},products,'disposable-operator');
+  let menu=draft;
   for(const width of [1365,390]) {
     const context=await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
     await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
@@ -52,6 +72,60 @@ try {
     page.on('pageerror', error => console.log('Browser error class',error.name));
     page.setDefaultTimeout(45000);
     const email='qa-'+randomUUID()+'@example.invalid';
+    console.log('QA viewport',width,'testing empty and explicitly published weeks');
+    await go(page,'/weekly-menu');
+    await page.getByRole('heading',{name:'The weekly menu is being confirmed'}).waitFor();
+    await expect(page.getByRole('link',{name:'Ask about market availability'})).toHaveAttribute('href','/contact?request=market-preorder#send-message');
+    await check(page);
+    menu=await changeWeeklyPublication(db,menu.id,menu.updatedAt,'publish',products,'disposable-operator');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByRole('heading',{name:'Kissed by Gods',exact:true}).first().waitFor();
+    await expect(page.getByRole('link',{name:'Ask about Kissed by Gods',exact:true})).toHaveAttribute('href','/contact?request=market-preorder&product=kissed-by-gods&market=serenbe#send-message');
+    await check(page);
+    menu=await changeWeeklyPublication(db,menu.id,menu.updatedAt,'unpublish',products,'disposable-operator');
+    console.log('QA viewport',width,'checking direct market links without posting a request');
+    const marketPage=page.locator('#preorder-main');
+    const question=marketPage.getByRole('link',{name:'Ask us about availability',exact:true});
+    await go(page,'/preorder?product=gracious-roots&size=16oz&seenCents=1199');
+    const chooseSerenbe=marketPage.getByRole('link',{name:'Ask about Serenbe pickup',exact:true});
+    await expect(chooseSerenbe).toHaveAttribute('href','/contact?request=market-preorder&product=gracious-roots&market=serenbe&size=16oz&seenCents=1199#send-message');
+    await position(page,chooseSerenbe);
+    await chooseSerenbe.click();
+    await expect(page.locator('#send-message [name=message]')).toHaveValue(/16 oz Gracious Roots at Serenbe Farmers Market.*\$11\.99/);
+    await go(page,'/preorder?product=kissed-by-gods&market=serenbe&size=64oz&price=47.96');
+    await expect(question).toHaveAttribute('href','/contact?request=market-preorder&product=kissed-by-gods&market=serenbe&size=64oz&seenCents=4796#send-message');
+    await check(page);
+    await position(page,question);
+    await question.click();
+    await expect(page.locator('#send-message [name=message]')).toHaveValue(/64 oz Kissed by Gods at Serenbe Farmers Market.*\$47\.96/);
+    await go(page,'/preorder?product=kissed-by-gods&product=calm-waters&market=serenbe');
+    await expect(marketPage).toContainText('incomplete or conflicting details');
+    await expect(question).toHaveAttribute('href','/contact?request=market-preorder&market=serenbe#send-message');
+    await page.evaluate(()=>sessionStorage.setItem('tog-preorder-cart-v1',JSON.stringify({'qa-old-item':1})));
+    const catalogUrl=origin+'/api/storefront/catalog';
+    const marketsUrl=origin+'/api/markets';
+    const emptyLink=marketPage.getByRole('link',{name:'Ask us about market availability',exact:true});
+    const marketQuestion='/contact?request=market-preorder&product=gracious-roots&market=serenbe#send-message';
+    await page.route(catalogUrl,r=>r.fulfill({json:{success:true,products:[]}}));
+    const observed=page.waitForResponse(r=>r.url()===marketsUrl && r.request().method()==='GET');
+    await go(page,'/preorder?product=gracious-roots&marketId=serenbe');
+    const feed=await observed;
+    assert.equal(feed.status(),200);
+    assert.ok((await feed.json()).markets.some(m=>m.id==='serenbe' && m.isActive===true));
+    await expect(marketPage.getByRole('heading',{name:'Serenbe Farmers Market',exact:true})).toBeVisible({timeout:45000});
+    await expect(marketPage).toContainText('No products are available to reserve online right now.');
+    await expect(emptyLink).toHaveAttribute('href',marketQuestion,{timeout:45000});
+    await expect(marketPage).not.toContainText(/Next available pickup|reservation minimum|secure Square payment|Reserve your batch|10950 Hutcheson|Saturdays,/);
+    await expect(marketPage.getByRole('button',{name:/Checkout|\$/i})).toHaveCount(0);
+    await check(page);
+    await page.route(marketsUrl,r=>r.fulfill({json:{success:true,markets:[]}}));
+    await go(page,'/preorder?product=gracious-roots&market=serenbe');
+    await expect(marketPage).toContainText('Market pickup details are unavailable',{timeout:45000});
+    await expect(emptyLink).toHaveAttribute('href',marketQuestion,{timeout:45000});
+    await check(page);
+    await page.unroute(marketsUrl);
+    await page.unroute(catalogUrl);
+    await page.evaluate(()=>sessionStorage.removeItem('tog-preorder-cart-v1'));
     console.log('QA viewport',width,'checking unsupported sizes and fulfillment');
     await go(page,'/order-request?product=kissed-by-gods&size=16oz&variationId=VSZHBA37GKBBUNT5ESKGGBW2');
     await expect(page.getByText(/incomplete or conflicting details/)).toBeVisible();
@@ -99,7 +173,22 @@ try {
     assert.equal(saved.items[0].variationId,'AS4OJS33FJEHZMJ5W24IJ6TV');
     await expect(page.getByText(/1 × Herbal Vibe.*\$15\.99 each/)).toBeVisible();
     await expect(page.getByRole('link',{name:'Check the current menu for another request'})).toHaveAttribute('href','/weekly-menu');
+    const result=await db.execute({sql:'SELECT payload FROM tog_order_requests WHERE id=?',args:[saved.requestId]});
+    assert.equal(result.rows.length,1);
+    const row=JSON.parse(result.rows[0].payload);
+    assert.equal(row.fulfillmentType,'delivery');
+    assert.equal(row.customer.email,email);
+    assert.equal(row.items[0].variationId,'AS4OJS33FJEHZMJ5W24IJ6TV');
+    assert.equal(row.items[0].unitPriceCents,1599);
+    assert.equal(row.capacityReserved,false);
+    assert.equal(row.paymentStatus,'not_charged');
+    assert.equal(row.squarePaymentId,null);
+    assert.equal(row.squareOrderId,null);
     await check(page);
+    const back=page.getByRole('link',{name:'Check the current menu for another request'});
+    await position(page,back);
+    await back.click();
+    await page.getByRole('heading',{name:'The weekly menu is being confirmed'}).waitFor();
     console.log('QA viewport',width,'testing 64 oz inquiry at Serenbe');
     await go(page,'/order-request?product=kissed-by-gods&market=serenbe&size=64oz&price=47.96');
     const ask=page.getByRole('link',{name:'Ask us about availability'});
@@ -112,6 +201,11 @@ try {
     await inquiry.locator('[name=email]').fill(email);
     const ack=await submit(page,inquiry.getByRole('button',{name:'Send message'}),'/api/contact');
     await expect(inquiry.getByRole('status')).toContainText(ack.id.slice(-12),{timeout:30000});
+    const contact=await db.execute({sql:'SELECT message,notification_status,notification_id FROM tog_contact_messages WHERE id=?',args:[ack.id]});
+    assert.equal(contact.rows.length,1);
+    assert.match(contact.rows[0].message,/64 oz Kissed by Gods at Serenbe Farmers Market.*\$47\.96/);
+    assert.equal(contact.rows[0].notification_id,null);
+    assert.equal(contact.rows[0].notification_status,'unavailable');
     await check(page);
     // Simulate an unavailable receipt without ever dispatching this second message.
     await page.route(origin+'/api/contact',r=>r.fulfill({status:503,json:{success:false}}));
@@ -124,7 +218,7 @@ try {
     await retry.click();
     await expect(inquiry.getByRole('button',{name:'Receipt unconfirmed'})).toBeDisabled();
     await expect(inquiry.getByText(/check with us by email/)).toBeVisible();
-    console.log('PASS storefront loopback',width,'delivery $15.99, return link, conflicting size, 64 oz Serenbe $47.96, two receipts');
+    console.log('PASS browser loopback',width,'dated menu; Herbal Vibe delivery $15.99; return; 64 oz Serenbe $47.96; both database receipts');
     await context.close();
   }
-} finally {await browser.close();}
+} finally {await browser.close();db.close();}

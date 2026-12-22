@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase } from '@/lib/db-optimized';
+import { requestDatabase } from '@/lib/commerce/request-database.mjs';
+import { ensureRequests, appendCustomerMessage } from '@/lib/commerce/turso-requests.mjs';
 import { rateLimitByIp } from '@/lib/rate-limit';
-import { sendOwnerAlert } from '@/lib/owner-alerts';
+import { alertRequestOwner } from '@/lib/commerce/request-notifications';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,57 +34,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { db } = await connectToDatabase();
-    const orders = db.collection('nonmarket_order_requests');
-    const record = await orders.findOne({ _id: requestId, 'customer.email': email },
-      { projection: { _id: 1, customer: 1, customerMessages: 1 } });
-    if (!record) return fail('REQUEST_NOT_FOUND', 'The request and email could not be matched.', 404);
-    const existingMessages = Array.isArray(record.customerMessages) ? record.customerMessages : [];
-    if (existingMessages.some((entry: any) => entry.messageId === messageId)) {
-      return NextResponse.json({ success: true, status: 'saved', messageId,
-        delivery: 'merchant_inbox', squareSmsSent: false, duplicate: true }, { headers: HEADERS });
-    }
-    if (existingMessages.length >= 12) return fail('MESSAGE_LIMIT_REACHED',
-      'Contact the business using the email in your acknowledgment for additional messages.', 409);
-
-    const now = new Date();
-    // Atomic idempotent append. Simultaneous retries cannot create duplicate
-    // messages. A bounded array also prevents unbounded document growth.
-    const updated = await orders.updateOne({
-      _id: requestId,
-      'customer.email': email,
-      'customerMessages.messageId': { $ne: messageId },
-      'customerMessages.11': { $exists: false },
-    }, {
-      $push: { customerMessages: { messageId, message, createdAt: now,
-        source: 'website_form', delivery: 'merchant_inbox', squareSmsSent: false } },
-      $set: { lastCustomerMessageAt: now },
-    });
-    if (updated.modifiedCount !== 1) {
-      const reloaded = await orders.findOne({ _id: requestId, 'customer.email': email },
-        { projection: { customerMessages: 1 } });
-      if (Array.isArray(reloaded?.customerMessages) &&
-          reloaded.customerMessages.some((entry: any) => entry.messageId === messageId)) {
-        return NextResponse.json({ success: true, status: 'saved', messageId,
-          delivery: 'merchant_inbox', squareSmsSent: false, duplicate: true }, { headers: HEADERS });
-      }
-      return fail('MESSAGE_CONFLICT', 'Please refresh and try again.', 409);
-    }
-
-    // The saved message remains visible in the authenticated order inbox even
-    // when delivery of the owner alert is unavailable.
-    try {
-      await sendOwnerAlert({
-        sourceEventId: 'customer_message:' + requestId + ':' + messageId,
-        category: 'fresh_batch', severity: 'info',
-        title: 'Customer message about website order request',
-        body: 'Request ' + requestId.slice(-12) + ' / ' + record.customer.name +
-          ' / Website message (not Square SMS): ' + message.slice(0, 600),
-        actionUrl: 'https://tasteofgratitude.shop/admin/nonmarket-orders',
-        channel: 'all', eventAt: now.toISOString(),
-        metadata: { requestId, messageId, source: 'website_form' },
-      });
-    } catch { /* saved message can be reviewed by staff independently */ }
+    const db = requestDatabase();
+    await ensureRequests(db);
+    const result = await appendCustomerMessage(db, {requestId, email, messageId, message});
+    if (result === 'missing') return fail('REQUEST_NOT_FOUND', 'The request and email could not be matched.', 404);
+    if (result === 'limit') return fail('MESSAGE_LIMIT_REACHED','Use our contact page for additional messages.',409);
+    if (result === 'conflict') return fail('MESSAGE_CONFLICT','Your note has changed. Please start a new message.',409);
+    if (result === 'duplicate') return NextResponse.json({ success:true, status:'saved', messageId,
+      delivery:'merchant_inbox', squareSmsSent:false, duplicate:true }, {headers:HEADERS});
+    await alertRequestOwner(requestId, messageId).catch(() => undefined);
 
     return NextResponse.json({ success: true, status: 'saved', messageId,
       delivery: 'merchant_inbox', squareSmsSent: false,

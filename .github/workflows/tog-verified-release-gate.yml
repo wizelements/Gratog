@@ -70,8 +70,14 @@ jobs:
             tests/route-governance.test.ts \
             tests/pwa-cache-governance.test.ts
 
+      - name: Check Turso admin recovery against disposable databases
+        run: node --test tests/turso-admin-recovery.test.mjs
+
       - name: Vitest suite must pass
         run: npx vitest run --reporter=dot
+
+      - name: Verify request handoffs and disposable libSQL menu decisions
+        run: node --test tests/release/request-handoff.node.mjs tests/release/contact-inbox.node.mjs tests/current-turso.node.mjs tests/weekly-maintenance.node.mjs
 
       - name: Linux production build must pass
         run: npm run build
@@ -97,6 +103,7 @@ jobs:
               'typescript',
               'targeted-closure-eslint',
               'full-vitest',
+              'request-handoffs-and-disposable-libsql',
               'linux-production-build'
             ],
             independentReview: 'PENDING',

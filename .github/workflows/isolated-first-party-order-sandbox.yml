@@ -12,6 +12,13 @@ on:
       - 'scripts/certify-storefront-handoffs.mjs'
       - 'lib/commerce/request-options.ts'
       - 'lib/request-handoff.mjs'
+      - 'app/order-request/page.tsx'
+      - 'app/weekly-menu/page.tsx'
+      - 'lib/menus/**'
+      - 'app/contact/page.js'
+      - 'app/api/contact/route.ts'
+      - 'lib/commerce/turso-requests.mjs'
+      - 'lib/commerce/request-database.mjs'
       - 'app/api/preorder-requests/route.ts'
       - 'app/api/order-requests/route.ts'
       - 'lib/commerce/nonmarket-order-request.ts'
@@ -62,6 +69,7 @@ jobs:
           NODE_ENV: development
         run: |
           mkdir -p test-results
+          export TOG_DISPOSABLE_REQUEST_DB="$(mktemp -d)/requests.db"
           npx next dev --hostname 127.0.0.1 --port 3333 > test-results/isolated-server.log 2>&1 &
           WEB_PID=$!
           trap 'kill $WEB_PID 2>/dev/null || true' EXIT

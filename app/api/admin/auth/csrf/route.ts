@@ -3,14 +3,14 @@ export const runtime = 'nodejs';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'node:crypto';
 import { getAdminSession } from '@/lib/admin-session';
-import { getTursoAdminClient, ensureTursoAdminSchema, verifyAdminInTurso } from '@/lib/auth/turso-admin-store.mjs';
+import { sessionDatabase } from '@/lib/auth/session-database.mjs';
+import { verifyAdminInTurso } from '@/lib/auth/turso-admin-store.mjs';
 
 export async function GET(req: NextRequest) {
   try {
     const claim = await getAdminSession(req);
     if (!claim) return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 });
-    const db = getTursoAdminClient();
-    await ensureTursoAdminSchema(db);
+    const db = await sessionDatabase();
     if (!(await verifyAdminInTurso(db, claim))) {
       return NextResponse.json({ success: false, error: 'Session expired' }, { status: 401 });
     }

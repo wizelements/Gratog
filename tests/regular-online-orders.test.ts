@@ -8,7 +8,7 @@ describe('regular Georgia customers can order without selecting a market', () =>
   it('separates online shopping from market preorders in primary navigation', () => {
     const nav = read('components/Header.jsx');
     expect(nav).toContain("{ href: '/catalog', label: 'Order for Yourself' }");
-    expect(nav).toContain("{ href: '/weekly-menu', label: 'Market Preorders' }");
+    expect(nav).toContain("{ href: '/weekly-menu', label: 'Weekly Menu' }");
   });
 
   it('gives standard shoppers a direct shopping route from the homepage and catalog', () => {

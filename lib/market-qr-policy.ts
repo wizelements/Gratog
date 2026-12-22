@@ -50,7 +50,7 @@ const fallbackIngredients: Record<string, string[]> = {
   'kissed-by-gods': ['Basil', 'Chlorophyll', 'Lemon', 'Ginger', 'Sea moss gel', 'Agave', 'Alkaline water'],
   'melon-rita': ['Melon', 'Watermelon', 'Strawberry', 'Celtic sea salt', 'Lemon', 'Ginger', 'Lime', 'Sea moss gel', 'Agave', 'Alkaline water'],
   'passion-guava-pineapple': ['Passion fruit', 'Guava', 'Pineapple', 'Lemon', 'Agave', 'Alkaline water'],
-  apg: ['Apple', 'Pineapple', 'Lemon', 'Ginger'],
+  apg: ['Apple', 'Pineapple', 'Ginger', 'Lemon', 'Sea moss'],
   'herbal-vibe': ['Apple', 'Pineapple', 'Lemon', 'Ginger', 'Oregano', 'Oregano oil', 'Mint'],
 };
 
@@ -101,5 +101,6 @@ export function buildMarketQrMenu(products: any[]): MarketQrItem[] {
  * cart or purchase endpoint in this read-only QR release.
  */
 export function canPurchaseFromMarketQr(item: Pick<MarketQrItem, 'digitalPurchaseEnabled'>): boolean {
+  void item; // Even a caller-supplied flag cannot enable a purchase.
   return false;
 }

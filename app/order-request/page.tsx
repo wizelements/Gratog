@@ -4,7 +4,7 @@ import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
-import { marketInquiryOnly, readRequestLink, requestOption } from '@/lib/commerce/request-options';
+import { marketInquiryOnly, readRequestLink, requestOption, requestProductKey } from '@/lib/commerce/request-options';
 import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
 const FLAVORS = [
@@ -25,7 +25,7 @@ const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 t
 
 function Form() {
   const query=useSearchParams();
-  const requested=query.get('product')||'';
+  const requested=requestProductKey(query.get('product')||'');
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
     :['passion-guava-pineapple','passion-guava-pineapple-lemonade','passion-fruit-guava-pineapple-lemonade'].includes(requested)?'passion-guava-pineapple'
     :requested==='soursop-chai'||requested==='soursop-chai-sea-moss-gel'?'soursop-chai-gel'
