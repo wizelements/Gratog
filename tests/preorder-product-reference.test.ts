@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolvePreorderProductReference } from '../lib/preorder/product-reference.ts';
 
 import { hasOneMarketOption, preorderEntryReview } from '../lib/preorder/entry';
-import { sizeInquiryText } from '../lib/request-handoff.mjs';
+import { sizeInquiryText, withMarketQuote } from '../lib/request-handoff.mjs';
 
 const menu = [
   { id: 'SQ-ONE', slug: 'melon-rita', name: 'Melon Rita' },
@@ -125,4 +125,19 @@ test('a reviewed Square parent and its option resolve together across link alias
   assert.equal(query.get('seenCents'),'4796');
   assert.equal(reviewed({...linked,variantLabel:'64oz'}).query.get('size'),'64oz');
   assert.equal(reviewed({...linked,variationId:'H2DTZPLPJRMKYZIOAUWENWIR',size:'64oz'}).ambiguous,true);
+});
+
+test('market choice keeps the displayed card quote without silently selecting a pickup', () => {
+  const card = withMarketQuote('/preorder?product=gracious-roots',11.99,'16oz');
+  const request = preorderEntryReview(Object.fromEntries(new URL(card,'https://example.invalid').searchParams));
+  assert.ok(request);
+  const question = request.choices.find(item=>item.id==='serenbe');
+  assert.ok(question);
+  const fields = new URL(question.href,'https://example.invalid').searchParams;
+  assert.equal(fields.get('product'),'gracious-roots');
+  assert.equal(fields.get('market'),'serenbe');
+  assert.equal(fields.get('size'),'16oz');
+  assert.equal(fields.get('seenCents'),'1199');
+  assert.deepEqual(preorderEntryReview({product:'gracious-roots',fulfillment:'delivery',size:'16oz'})?.choices,[]);
+  assert.deepEqual(preorderEntryReview({product:'gracious-roots',size:['16oz','64oz']})?.choices,[]);
 });

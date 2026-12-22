@@ -28,6 +28,12 @@ export function preorderEntryReview(values: EntryParams) {
   return {
     ambiguous,
     marketUnavailable,
+    choices: !ambiguous && !market && (!method || method === 'pickup') && (link.carriesSize || link.carriesPrice)
+      ? getActiveMarketPickups().map(item => ({
+          id:item.id, name:item.shortName || item.name,
+          href:sizeInquiryHref(slug,link.selection,link.displayed,item.id,null),
+        }))
+      : [],
     href: sizeInquiryHref(slug, ambiguous ? null : link.selection, ambiguous ? null : link.displayed,
       market, ambiguous ? null : method),
   };

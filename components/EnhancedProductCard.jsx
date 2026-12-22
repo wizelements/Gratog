@@ -104,6 +104,7 @@ export default function EnhancedProductCard({ product }) {
 
       <CardFooter className="flex gap-2 px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
         <QuickAddButton
+            displayedOffer={{ price: displayPrice, size: displaySize }}
           product={product}
           selectedVariant={selectedVariant || product.variations?.[0]}
           className="h-11 flex-1 rounded-full bg-emerald-700 text-white hover:bg-emerald-800"

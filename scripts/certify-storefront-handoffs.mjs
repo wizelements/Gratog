@@ -1,6 +1,9 @@
 // Exercise only the existing job's disposable loopback server, without credentials.
 // The production database and provider code are untouched.
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as playwrightExpect } from '@playwright/test';
+// Cold Next development routes compile on first navigation. Give assertions
+// the same deadline as page actions, while requiring the exact field values.
+const expect = playwrightExpect.configure({timeout:45000});
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 const origin='http://127.0.0.1:3333';
@@ -67,6 +70,12 @@ try {
     console.log('QA viewport',width,'checking direct market links without posting a request');
     const marketPage=page.locator('#preorder-main');
     const question=marketPage.getByRole('link',{name:'Ask us about availability',exact:true});
+    await go(page,'/preorder?product=gracious-roots&size=16oz&seenCents=1199');
+    const chooseSerenbe=marketPage.getByRole('link',{name:'Ask about Serenbe pickup',exact:true});
+    await expect(chooseSerenbe).toHaveAttribute('href','/contact?request=market-preorder&product=gracious-roots&market=serenbe&size=16oz&seenCents=1199#send-message');
+    await position(page,chooseSerenbe);
+    await chooseSerenbe.click();
+    await expect(page.locator('#send-message [name=message]')).toHaveValue(/16 oz Gracious Roots at Serenbe Farmers Market.*\$11\.99/);
     await go(page,'/preorder?product=kissed-by-gods&market=serenbe&size=64oz&price=47.96');
     await expect(question).toHaveAttribute('href','/contact?request=market-preorder&product=kissed-by-gods&market=serenbe&size=64oz&seenCents=4796#send-message');
     await check(page);

@@ -88,6 +88,7 @@ function ProductMarketCard({ product, commerceProduct = null, priority = false }
         <p className="mt-3 text-sm leading-6 text-stone-600">{product.shortDescription}</p>
         <div className="mt-auto pt-5">
           <QuickAddButton
+            displayedOffer={{ price: displayPrice, size: displaySize }}
             product={storefrontProduct}
             selectedVariant={storefrontProduct?.variations?.[0]}
             className="h-11 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800"
