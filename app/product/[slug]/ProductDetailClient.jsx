@@ -171,7 +171,7 @@ export default function ProductDetailClient({ product, slug }) {
     product.storageInstructions ||
     product.careInstructions ||
     'Keep refrigerated and follow the storage instructions on the label.';
-  const pickupGuidance = product.isPreorder
+  const pickupGuidance = isMarketOnly
     ? 'Ask us to confirm availability, the pickup date and the meeting point before traveling.'
     : 'Ask about pickup or local delivery. We’ll confirm the details and price before payment.';
   const isGel = /\bgel\b/i.test(product.name || '') || ['gel', 'gels'].includes(String(product.category || '').toLowerCase());
@@ -188,8 +188,13 @@ export default function ProductDetailClient({ product, slug }) {
     ? (product.customerQuote || product.testimonial || null)
     : null;
   const allergens = Array.isArray(product.allergens) ? product.allergens.filter(Boolean) : [];
-  const pickupInfo = product.pickupAvailability || pickupGuidance;
-  const shippingInfo = `Georgia shipping destinations only, for eligible items. ${product.shippingAvailability || 'Shipping options and fees are confirmed before payment.'}`;
+  // A recurring schedule in descriptive copy is not a confirmed occurrence.
+  const pickupInfo = isArchived ? 'This archived item is unavailable for pickup.'
+    : isMarketOnly || !checkoutReady ? pickupGuidance
+    : product.pickupAvailability || pickupGuidance;
+  const shippingInfo = isArchived ? 'Shipping is unavailable for this item.'
+    : isMarketOnly ? 'Market pickup only. Please wait for confirmation before making a trip.'
+    : `Georgia shipping destinations only, for eligible items. ${product.shippingAvailability || 'Shipping options and fees are confirmed before payment.'}`;
   const pairingProducts = (Array.isArray(product.pairings) ? product.pairings : [])
     .map((id) => getProductBySlugOrId(id))
     .filter(Boolean)

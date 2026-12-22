@@ -149,3 +149,12 @@ test('editable inquiries match merchant capitalization without altering the cata
   assert.match(sizeInquiryText(new URLSearchParams('size=16oz&seenCents=1199'),'Supplemint','Serenbe'),
     /16 oz SuppleMint at Serenbe.*\$11\.99/);
 });
+
+test('descriptive pickup copy cannot advertise an occurrence on an inquiry-only product',()=>{
+  const detail=readFileSync(new URL('../../app/product/[slug]/ProductDetailClient.jsx',import.meta.url),'utf8');
+  assert.match(detail,/const pickupGuidance = isMarketOnly/);
+  assert.match(detail,/isMarketOnly \|\| !checkoutReady \? pickupGuidance/);
+  assert.match(detail,/Market pickup only. Please wait for confirmation/);
+  assert.match(detail,/This archived item is unavailable for pickup/);
+  assert.doesNotMatch(detail,/const pickupInfo = product\.pickupAvailability/);
+});
