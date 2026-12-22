@@ -44,6 +44,10 @@ export function validatedRequest(input: any) {
   let totalUnits = 0;
   const items: Array<{slug:string;name:string;kind:string;variationId?:string;size?:string;quantity:number;unitPriceCents:number;extendedPriceCents:number}> = input.items.map((raw: any) => {
     const product = catalog.get(itemKey(raw?.slug || raw?.product));
+    requireValid(!raw?.market && !raw?.marketId && !raw?.marketLocationId && !raw?.marketExclusive && !raw?.isPreorder,
+      'MARKET_FLOW_REQUIRED', 'Use the market inquiry for market pickup.');
+    requireValid(!(raw?.slug && raw?.product) || catalog.get(itemKey(raw.product)) === product,
+      'CONFLICTING_PRODUCT', 'Choose one product for each line.');
     requireValid(Boolean(product), 'ITEM_NOT_APPROVED', 'An item is not on the approved current menu.');
     requireValid(!seen.has(product!.slug), 'DUPLICATE_ITEM', 'Combine duplicate products before continuing.');
     seen.add(product!.slug);

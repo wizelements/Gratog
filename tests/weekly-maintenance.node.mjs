@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createClient } from '@libsql/client';
 import { saveWeeklyMenu, listWeeklyMenus, changeWeeklyPublication, normalizeWeekDates } from '../lib/menus/turso-maintenance.mjs';
 import { readCurrentWeeklyMenu } from '../lib/menus/current-turso.mjs';
+import { publicMenus } from '../lib/menus/published-menus.mjs';
 
 const products = [{ id: 'calm-waters', slug: 'calm-waters', name: 'Calm Waters' }, { id: 'melon-rita', slug: 'melon-rita', name: 'Melon Rita' }];
 const input = { title: 'Weekly flavors', description: '', imageUrl: 'https://example.invalid/menu.png', thumbnailUrl: '', canvaUrl: '', printUrl: '', marketId: '',
@@ -27,6 +28,9 @@ test('draft creation, explicit publish, unpublish, edit and archive preserve his
     const published = await changeWeeklyPublication(db, first.id, first.updatedAt, 'publish', products, 'admin-1', now);
     assert.equal(published.isActive, true);
     assert.deepEqual((await readCurrentWeeklyMenu(db, now)).menu.productRefs, input.linkedProducts);
+    const publicResult = await publicMenus(db, products, [], false, now);
+    assert.equal(publicResult.length, 1);
+    assert.deepEqual(publicResult[0].linkedProducts, input.linkedProducts);
     await assert.rejects(saveWeeklyMenu(db, input, products, 'admin-1', first.id, published.updatedAt), /UNPUBLISH_BEFORE_EDIT/);
     const hidden = await changeWeeklyPublication(db, first.id, published.updatedAt, 'unpublish', products, 'admin-1', now);
     assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'none');

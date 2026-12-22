@@ -2,17 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '@libsql/client';
 import { readFile } from 'node:fs/promises';
-import { readCurrentWeeklyMenu, mapWeeklyProductRefs } from '../lib/menus/current-turso.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readCurrentWeeklyMenu, mapWeeklyProductRefs, isValidWeeklyWindow } from '../lib/menus/current-turso.mjs';
 import { diagnoseWeeklyProducts } from '../lib/menus/weekly-diagnostics.mjs';
 
 async function setup() {
-  const db = createClient({ url: ':memory:' });
+  // Local libSQL closes the transaction connection; a disposable file keeps
+  // this fixture available across subsequent read transactions.
+  const dir = await mkdtemp(join(tmpdir(), 'weekly-reader-'));
+  const db = createClient({ url: 'file:' + join(dir, 'disposable.db') });
+  directories.set(db, dir);
   await db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, slug TEXT, active INTEGER)');
   await db.execute("INSERT INTO markets VALUES ('serenbe', 'serenbe', 1)");
   await db.execute('CREATE TABLE menus (id TEXT PRIMARY KEY, title TEXT, market_id TEXT, week_start TEXT, week_end TEXT, active INTEGER, archived INTEGER)');
   await db.execute('CREATE TABLE menu_products (menu_id TEXT, product_id TEXT, position INTEGER)');
   return db;
 }
+const directories = new WeakMap();
+async function cleanup(db) { db.close(); await rm(directories.get(db), { recursive: true, force: true }); }
 async function menu(db, id, start, end, active = 1, archived = 0) {
   await db.execute({ sql: 'INSERT INTO menus VALUES (?,?,?,?,?,?,?)', args: [id, 'Weekly menu', 'serenbe', start, end, active, archived] });
 }
@@ -36,7 +45,59 @@ test('reads exactly one dated active menu and its explicit selection', async () 
     assert.equal((await readCurrentWeeklyMenu(db, new Date('2026-12-30T18:00:00Z'))).status, 'none');
     await menu(db, 'overlap', start, end);
     assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'ambiguous');
-  } finally { db.close(); }
+  } finally { await cleanup(db); }
+});
+
+test('one read snapshot cannot combine a published menu with subsequently edited draft products', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'weekly-snapshot-'));
+  const url = 'file:' + join(directory, 'disposable.db');
+  const reader = createClient({ url });
+  const writer = createClient({ url });
+  try {
+    await reader.execute('PRAGMA journal_mode=WAL');
+    await reader.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, slug TEXT, active INTEGER)');
+    await reader.execute("INSERT INTO markets VALUES ('serenbe', 'serenbe', 1)");
+    await reader.execute('CREATE TABLE menus (id TEXT PRIMARY KEY, title TEXT, market_id TEXT, week_start TEXT, week_end TEXT, active INTEGER, archived INTEGER)');
+    await reader.execute('CREATE TABLE menu_products (menu_id TEXT, product_id TEXT, position INTEGER)');
+    await menu(reader, 'selected', start, end);
+    await product(reader, 'selected', 'published-flavor', 0);
+    let changed = false;
+    const interleaved = {
+      async transaction(mode) {
+        assert.equal(mode, 'read');
+        const tx = await reader.transaction(mode);
+        return {
+          async execute(statement) {
+            const result = await tx.execute(statement);
+            const sql = typeof statement === 'string' ? statement : statement.sql;
+            if (!changed && sql.startsWith('SELECT menus.id')) {
+              changed = true;
+              const update = await writer.transaction('write');
+              try {
+                await update.execute("UPDATE menus SET active=0 WHERE id='selected'");
+                await update.execute("UPDATE menu_products SET product_id='unpublished-draft' WHERE menu_id='selected'");
+                await update.commit();
+              } finally { update.close(); }
+            }
+            return result;
+          },
+          commit: () => tx.commit(),
+          close: () => tx.close(),
+        };
+      },
+    };
+    const observed = await readCurrentWeeklyMenu(interleaved, now);
+    assert.equal(changed, true);
+    assert.equal(observed.status, 'active');
+    assert.deepEqual(observed.menu.productRefs, ['published-flavor']);
+    assert.equal((await readCurrentWeeklyMenu(reader, now)).status, 'none');
+  } finally { reader.close(); writer.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('failure to start a read transaction fails closed', async () => {
+  const output = await readCurrentWeeklyMenu({ transaction: async () => { throw Error('unavailable'); } }, now);
+  assert.equal(output.status, 'unavailable');
+  assert.equal(output.menu, null);
 });
 
 test('no fallback for missing schema, dates, inactive rows or duplicate selection', async () => {
@@ -53,7 +114,7 @@ test('no fallback for missing schema, dates, inactive rows or duplicate selectio
     assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'invalid');
     await db.execute('DROP TABLE menus');
     assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'unavailable');
-  } finally { db.close(); }
+  } finally { await cleanup(db); }
 });
 
 test('ambiguous and missing references never silently choose a product', () => {
@@ -74,7 +135,7 @@ test('refuses misdated, malformed or invalid now instead of assigning a week', a
     await db.execute('DELETE FROM menus');
     await menu(db, 'impossible', '2026-02-30T05:00:00.000Z', '2026-03-08T04:59:59.999Z');
     assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'invalid');
-  } finally { db.close(); }
+  } finally { await cleanup(db); }
 });
 
 test('operator view distinguishes duplicate and missing mappings from stock and price', () => {
@@ -109,6 +170,11 @@ test('public page uses the dated reader and never fabricates a week or listed pr
   assert.doesNotMatch(page, /getCurrentWeekRange/);
   assert.match(content, /Price confirmed with request/);
   assert.doesNotMatch(content, /product\.price\.toFixed/);
+  const admin = await readFile(new URL('../app/admin/menus/page.tsx', import.meta.url), 'utf8');
+  const diagnostics = await readFile(new URL('../app/api/admin/menus/diagnostics/route.ts', import.meta.url), 'utf8');
+  assert.match(diagnostics, /issues: mapping\.issues/);
+  assert.match(admin, /diagnostics\.issues\?\.map/);
+  assert.match(admin, /formatDateRange\(diagnostics\.menu\.weekStart, diagnostics\.menu\.weekEnd\)/);
 });
 
 test('ID, variant, location and online channel observations stay separate from stock and checkout',()=>{
@@ -134,4 +200,12 @@ test('ID, variant, location and online channel observations stay separate from s
   changed.itemData.variations[0].itemVariationData.itemId='wrong';
   assert.deepEqual(detect([changed]).missingVariations,['small']);
   assert.equal(detect([changed]).variations[0].quantity,null);
+});
+
+test('only complete New York weeks can be published, including each daylight saving transition',()=>{
+  assert.equal(isValidWeeklyWindow('2026-12-21T17:00:00Z','2026-12-27T17:00:00Z'),false);
+  assert.equal(isValidWeeklyWindow('2026-12-21T05:00:00.001Z',end),false);
+  assert.equal(isValidWeeklyWindow(start,'2026-12-28T04:59:59.000Z'),false);
+  assert.equal(isValidWeeklyWindow('2026-03-02T05:00:00.000Z','2026-03-09T03:59:59.999Z'),true);
+  assert.equal(isValidWeeklyWindow('2026-10-26T04:00:00.000Z','2026-11-02T04:59:59.999Z'),true);
 });

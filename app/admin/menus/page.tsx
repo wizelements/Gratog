@@ -349,7 +349,7 @@ export default function MenusPage() {
           {diagnosticError && <p role="alert">{diagnosticError}</p>}
           {!diagnostics && !diagnosticError && <p>Loading checks…</p>}
           {diagnostics && <>
-            <p>Menu status is {diagnostics.status}. {diagnostics.menu ? `${diagnostics.menu.weekStart} – ${diagnostics.menu.weekEnd}` : 'No dated selection is being shown as current.'}</p>
+            <p>Menu status is {diagnostics.status}. {diagnostics.menu ? `${formatDateRange(diagnostics.menu.weekStart, diagnostics.menu.weekEnd)} (America/New_York)` : 'No dated selection is being shown as current.'}</p>
             {diagnostics.issues?.map((issue: string) => <p key={issue}>{issue}</p>)}
             {diagnostics.status === 'active' && <p>Square catalog read: {diagnostics.squareStatus}. Physical stock and payment eligibility remain unverified.</p>}
             {diagnostics.items?.map((item: any) => <div key={item.reference} className="border-t py-2">
