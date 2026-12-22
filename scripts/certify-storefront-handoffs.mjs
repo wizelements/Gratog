@@ -78,6 +78,8 @@ try {
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
     assert.equal(saved.paymentStatus,'not_charged');
     assert.equal(saved.merchandiseTotalCents,1599);
+    assert.equal(saved.items[0].variationId,'AS4OJS33FJEHZMJ5W24IJ6TV');
+    await expect(page.getByText(/1 × Herbal Vibe.*\$15\.99 each/)).toBeVisible();
     await expect(page.getByRole('link',{name:'Check the current menu for another request'})).toHaveAttribute('href','/weekly-menu');
     await check(page);
     console.log('QA viewport',width,'testing 64 oz inquiry at Serenbe');
