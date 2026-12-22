@@ -6,12 +6,14 @@ import Link from 'next/link';
 import QuickAddButton from './QuickAddButton';
 import VariantSelector from './VariantSelector';
 import ProductVisual from './ProductVisual';
+import { canSelectOrderVariant, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 import { getCanonicalProductCategoryIcon, getCanonicalProductCategoryLabel } from '@/lib/storefront-query';
 
 export default function EnhancedProductCard({ product }) {
   const [selectedVariant, setSelectedVariant] = useState(null);
   const hasIngredientData = product.ingredients && product.ingredients.length > 0;
   const hasMultipleVariants = product.variations && product.variations.length > 1;
+  const allowVariantSelection = canSelectOrderVariant(product);
   const categoryLabel = getCanonicalProductCategoryLabel(product, 'Wellness Staple');
   const categoryIcon = getCanonicalProductCategoryIcon(product, '🌿');
 
@@ -91,7 +93,10 @@ export default function EnhancedProductCard({ product }) {
           <p className="mb-3 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">{availabilityLabel}</p>
         )}
 
-        {hasMultipleVariants && (
+        {hasMultipleVariants && !allowVariantSelection && (
+          <p className="mb-3 text-sm text-stone-600">Other sizes may be available. <Link href={sizeInquiryHref(product.slug || product.id)} className="font-semibold underline">Ask us about other sizes</Link>.</p>
+        )}
+        {hasMultipleVariants && allowVariantSelection && (
           <div className="mb-3">
             <VariantSelector
               variations={product.variations}
@@ -116,3 +121,4 @@ export default function EnhancedProductCard({ product }) {
     </Card>
   );
 }
+

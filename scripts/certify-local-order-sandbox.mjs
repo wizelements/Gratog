@@ -340,8 +340,8 @@ try {
   // order, no Square payment or capacity claim.
   const nonmarketRequest={
     requestId:randomUUID(),
-    items:[{slug:'calm-waters',quantity:2,priceCents:1},
-      {slug:'herbal-vibe',quantity:1,priceCents:1}],
+    items:[{slug:'apg',quantity:2,priceCents:1,expectedUnitPriceCents:1299},
+      {slug:'herbal-vibe',quantity:1,priceCents:1,expectedUnitPriceCents:1599}],
     customer:{name:'Isolated QA',email:'multi@qa-sandbox.invalid'},
     fulfillmentType:'pickup',pickup:{locationId:'browns-mill',date:(() => {
       // Always choose an upcoming Monday; fixed 2026-11-02 expires as time passes.
@@ -356,14 +356,23 @@ try {
   const nonmarketNoAck=await post('/api/order-requests',{...nonmarketRequest,preorderAcknowledged:false});
   check('Nonmarket order requests require explicit customer acknowledgement',
     nonmarketNoAck.status===422&&nonmarketNoAck.data.code==='ACKNOWLEDGEMENT_REQUIRED');
+  for (const [label,line,code] of [
+    ['Market-only item without market flags',{slug:'calm-waters',quantity:1,expectedUnitPriceCents:1199},'MARKET_FLOW_REQUIRED'],
+    ['Unsupported variation on a standard request',{slug:'apg',quantity:1,size:'64oz',expectedUnitPriceCents:1299},'SIZE_REQUIRES_INQUIRY'],
+    ['Missing displayed estimate',{slug:'herbal-vibe',quantity:1},'PRICE_REVIEW_REQUIRED'],
+    ['Cross-channel price conflict',{slug:'herbal-vibe',quantity:1,expectedUnitPriceCents:1499},'PRICE_CHANGED']
+  ]) {
+    const rejected=await post('/api/order-requests',{...nonmarketRequest,requestId:randomUUID(),items:[line]});
+    check(label+' is refused before storage',rejected.status===422 && rejected.data.code===code);
+  }
   const multi=await post('/api/order-requests',nonmarketRequest);
   check('Saved 2-product nonmarket request stays unpaid',
     multi.status===201&&multi.data.success===true&&multi.data.paymentStatus==='not_charged'&&
-      multi.data.merchandiseTotalCents===3997,
+      multi.data.merchandiseTotalCents===4197&&multi.data.items?.[0]?.unitPriceCents===1299&&multi.data.items?.[1]?.unitPriceCents===1599,
     {status:multi.status,total:multi.data.merchandiseTotalCents});
   const multiRecord=await db.collection('nonmarket_order_requests').findOne({_id:multi.data.requestId});
   check('Nonmarket Mongo record includes all merchant-priced cart lines and prevents phantom reservation',
-    multiRecord?.items?.length===2&&multiRecord?.items?.[0]?.unitPriceCents===1199&&
+    multiRecord?.items?.length===2&&multiRecord?.items?.[0]?.unitPriceCents===1299&&
       multiRecord?.items?.[1]?.unitPriceCents===1599&&multiRecord?.capacityReserved===false&&
       multiRecord?.paymentStatus==='not_charged'&&!multiRecord?.squarePaymentId);
   check('No unconfigured Square Text Us page is represented as verified',
@@ -400,10 +409,11 @@ try {
   const multiDuplicate=await post('/api/order-requests',nonmarketRequest);
   check('Idempotent nonmarket retry returns original request without a second email',
     multiDuplicate.status===200&&multiDuplicate.data.requestId===multi.data.requestId&&
+    JSON.stringify(multiDuplicate.data.items)===JSON.stringify(multi.data.items)&&multiDuplicate.data.merchandiseTotalCents===4197&&
     (await db.collection('nonmarket_order_requests').countDocuments({_id:multi.data.requestId}))===1&&
     (await db.collection('email_sends').countDocuments({'metadata.preorderRequestId':multi.data.requestId}))===1);
   const multiChanged=await post('/api/order-requests',{
-    ...nonmarketRequest,items:[{slug:'calm-waters',quantity:3}],
+    ...nonmarketRequest,items:[{slug:'apg',quantity:3,expectedUnitPriceCents:1299}],
   });
   check('Changed cart cannot silently reuse existing request ID',
     multiChanged.status===409&&multiChanged.data.code==='IDEMPOTENCY_CONFLICT');

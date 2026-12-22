@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { addToCart } from '@/lib/cart-engine';
 import { getAddToCartLabel, getAddedToCartMessage } from '@/lib/purchase-status';
 import { findUnapprovedCurrentMenuItem } from '@/lib/order-admission';
+import { hasPositiveCheckoutStock, isArchivedProduct } from '@/lib/request-handoff.mjs';
 
 /**
  * ⚡ Quick Add Button - Enhanced with global loading states
@@ -19,8 +20,7 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
 
   // A zero/negative stock reading is not merchant permission to take preorder money.
   const isPreorder = Boolean(product?.isPreorder || product?.preorderOnly);
-  const outOfStock = product?.stock != null && Number(product.stock) <= 0 && !isPreorder;
-  const checkoutReady = product?.checkoutReady !== false && !outOfStock;
+  const checkoutReady = hasPositiveCheckoutStock(product);
   const purchaseStatus = isPreorder ? 'preorder' : 'in_stock';
   const requiresMarketPickup = Boolean(
     isPreorder ||
@@ -92,6 +92,24 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
     }
   }, [product, selectedVariant, isAdding, added, purchaseStatus, checkoutReady]);
 
+  if (isArchivedProduct(product)) {
+    return (
+      <Button asChild variant={variant} className={`relative ${className}`}>
+        <Link href="/weekly-menu">View this week’s menu</Link>
+      </Button>
+    );
+  }
+
+  if (requiresMarketPickup) {
+    const productKey = product?.slug || product?.curatedProductId || product?.id || '';
+    const href = `/preorder?product=${encodeURIComponent(productKey)}&utm_source=homepage_product`;
+    return (
+      <Button asChild variant={variant} className={`relative ${className}`}>
+        <Link href={href}>View market options</Link>
+      </Button>
+    );
+  }
+
   if (!checkoutReady) {
     const productHref = product?.slug || product?.id ? `/product/${product.slug || product.id}` : '/catalog';
 
@@ -106,18 +124,6 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
         <Link href={approved ? requestHref : productHref}>
           {approved ? 'Request preorder — no charge' : 'View details'}
         </Link>
-      </Button>
-    );
-  }
-
-  if (requiresMarketPickup) {
-    // Market-only products must enter the market preorder journey; writing them
-    // straight into the general cart bypasses pickup selection and minimums.
-    const productKey = product?.slug || product?.curatedProductId || product?.id || '';
-    const href = `/preorder?product=${encodeURIComponent(productKey)}&utm_source=homepage_product`;
-    return (
-      <Button asChild variant={variant} className={`relative ${className}`}>
-        <Link href={href}>Preorder for market pickup</Link>
       </Button>
     );
   }
@@ -150,3 +156,4 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
     </Button>
   );
 }
+

@@ -4,8 +4,10 @@ import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
+import { marketInquiryOnly, readRequestLink, requestOption } from '@/lib/commerce/request-options';
+import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
-const MENU = [
+const FLAVORS = [
   {slug:'calm-waters',name:'Calm Waters',price:11.99},
   {slug:'supplemint',name:'SuppleMint',price:11.99},
   {slug:'gracious-roots',name:'Gracious Roots',price:11.99},
@@ -16,6 +18,8 @@ const MENU = [
   {slug:'herbal-vibe',name:'Herbal Vibe',price:15.99},
   {slug:'soursop-chai-gel',name:'Soursop Chai Gel (16 oz)',price:36},
 ] as const;
+const MENU=FLAVORS.filter(item=>!marketInquiryOnly(item.slug));
+const MARKET=FLAVORS.filter(item=>marketInquiryOnly(item.slug));
 type Method='pickup'|'delivery'|'shipping';
 const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-stone-950';
 
@@ -23,12 +27,13 @@ function Form() {
   const query=useSearchParams();
   const requested=query.get('product')||'';
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
-    :requested.startsWith('passion-guava')?'passion-guava-pineapple'
+    :['passion-guava-pineapple','passion-guava-pineapple-lemonade','passion-fruit-guava-pineapple-lemonade'].includes(requested)?'passion-guava-pineapple'
     :requested==='soursop-chai'||requested==='soursop-chai-sea-moss-gel'?'soursop-chai-gel'
     :requested==='herbal-vibes'?'herbal-vibe':requested;
+  const {ambiguous,market,selection,displayed,carriesSize,carriesPrice}=readRequestLink(query,initialSlug);
   const [quantities,setQuantities]=useState<Record<string,number>>(
-    MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
-  const [method,setMethod]=useState<Method>('pickup');
+    !ambiguous&&!carriesSize&&!carriesPrice&&!market&&MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
+  const [method,setMethod]=useState<Method>(()=>initialRequestFulfillment(query.get('fulfillment')) as Method);
   const [name,setName]=useState('');
   const [email,setEmail]=useState('');
   const [phone,setPhone]=useState('');
@@ -44,7 +49,8 @@ function Form() {
   const items=useMemo(()=>MENU.filter(item=>Number(quantities[item.slug]||0)>0)
     .map(item=>({...item,quantity:quantities[item.slug]})),[quantities]);
   const estimated=items.reduce((sum,item)=>sum+item.price*item.quantity,0);
-  const ready=consent&&!busy&&items.length>0&&name.trim()&&email.trim()&&
+  const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const ready=consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
     (method==='pickup'?Boolean(date):
       Boolean(address.street&&address.city&&address.zip&&(method==='shipping'||window)));
   async function send(event:FormEvent) {
@@ -57,7 +63,10 @@ function Form() {
       const response=await fetch('/api/order-requests',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
-          requestId,items:items.map(item=>({slug:item.slug,quantity:item.quantity})),
+          requestId,items:items.map(item=>({slug:item.slug,quantity:item.quantity,
+            expectedUnitPriceCents:Math.round(item.price*100),
+            ...(requestOption(item.slug)?{variationId:requestOption(item.slug)?.id,size:requestOption(item.slug)?.label}:{}),
+          })),
           customer:{name,email,phone},
           fulfillmentType:method,
           pickup:method==='pickup'?{locationId:'browns-mill',date}:undefined,
@@ -72,6 +81,23 @@ function Form() {
       setResult(payload);
     } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
+  }
+  if(!ambiguous && !carriesSize && !carriesPrice && marketInquiryOnly(initialSlug)) {
+    const params=new URLSearchParams({product:initialSlug});
+    if(market)params.set('market',market);
+    return <main className="mx-auto max-w-xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Check market pickup</h1>
+      <p>{MARKET.find(item=>item.slug===initialSlug)?.name || 'This flavor'} uses market pickup. No delivery or other pickup has been selected.</p>
+      <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 text-white" href={'/preorder?'+params.toString()}>View market options</Link>
+    </main>;
+  }
+  if(ambiguous || market || carriesSize || carriesPrice || (requested && !MENU.some(item=>item.slug===initialSlug))) {
+    const href=ambiguous?'/contact#send-message':sizeInquiryHref(initialSlug,selection,displayed,market,marketInquiryOnly(initialSlug)?null:method);
+    return <main className="mx-auto max-w-xl space-y-5 p-6">
+      <h1 className="text-2xl font-bold">Let’s check the details first</h1>
+      <p>{ambiguous?'This link has incomplete or conflicting details. Please confirm the product, size and pickup or delivery option.':'Please confirm the size, price and availability with us.'} Your selection has not been changed or reserved.</p>
+      <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white" href={href}>Ask us about availability</Link>
+    </main>;
   }
   if(result){
     const reference=String(result.requestId||'').slice(-12);
@@ -97,22 +123,33 @@ function Form() {
             className="font-semibold underline">contact our team</Link>.
             You haven’t been charged.
           </p>}
+      <ul className="space-y-1 text-sm">{result.items?.map((item:{slug:string;name:string;size?:string;quantity:number;unitPriceCents:number})=>
+        <li key={item.slug}>{item.quantity} × {item.name}{item.size && item.size!=='Regular'?' · '+item.size:''} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
+      <Link href="/weekly-menu" className="block font-semibold underline">Check the current menu for another request</Link>
       <OrderRequestMessage requestId={result.requestId} email={email} />
       <button type="button" onClick={()=>navigator.clipboard?.writeText(reference)}
         className="text-sm font-semibold text-emerald-800 underline">Copy order reference</button>
     </section>;
   }
   return <main className="min-h-screen bg-[#faf8f2] px-4 py-8 text-stone-950">
-    <form onSubmit={send} className="mx-auto max-w-2xl space-y-7">
+    <form onSubmit={send} onChange={()=>{attempt.current=null;}} className="mx-auto max-w-2xl space-y-7">
       <header>
         <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>
         <h1 className="mt-2 text-3xl font-bold">Start your order</h1>
         <p className="mt-3 text-sm leading-6 text-stone-700">
-          Choose your favorite lemonades, juices, and sea moss. Nothing is charged yet.
+          Ask us about these flavors. Nothing is charged yet.
           We’ll check what’s available and confirm the full total before you pay.
           Picking up at Serenbe? See the <Link href="/preorder" className="font-semibold underline">market menu</Link>.
         </p>
       </header>
+      {MARKET.length>0&&<details className="rounded-xl border border-emerald-200 bg-white p-4">
+        <summary className="cursor-pointer font-semibold text-emerald-900">Looking for a market lemonade?</summary>
+        <p className="my-2 text-sm">Check the market and ask about availability before planning your pickup.</p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-2">{MARKET.map(item=><li key={item.slug}>
+          <Link className="block py-2 text-sm underline" href={'/preorder?product='+encodeURIComponent(item.slug)}>{item.name}</Link>
+        </li>)}</ul>
+      </details>}
+      <p className="text-sm">Need another size? <Link className="font-semibold underline" href={sizeInquiryHref(items.length===1?items[0].slug:requested,null,null,null,method)}>Ask about sizes and pricing</Link>.</p>
       <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">1. What would you like?</legend>
         <div className="space-y-4">
@@ -130,7 +167,8 @@ function Form() {
         <legend className="px-1 text-lg font-bold">2. Your details</legend>
         <div className="space-y-3">
           <label className="block text-sm font-semibold">Name<input required value={name} onChange={e=>setName(e.target.value)} className={inputClass}/></label>
-          <label className="block text-sm font-semibold">Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className={inputClass}/></label>
+          <label className="block text-sm font-semibold">Email<input required type="email" aria-invalid={Boolean(email&&!emailOk)} aria-describedby={email&&!emailOk?'email-hint':undefined} value={email} onChange={e=>setEmail(e.target.value)} className={inputClass}/></label>
+          {email&&!emailOk&&<p id="email-hint" className="text-sm text-amber-900">Enter a complete email address so we can reply.</p>}
           <label className="block text-sm font-semibold">Phone (optional)<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} className={inputClass}/></label>
         </div>
       </fieldset>
@@ -156,11 +194,11 @@ function Form() {
             </div>}
       </fieldset>
       <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-4 w-4"/>
+        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
         <span><strong>I understand my order isn’t confirmed yet.</strong>
         {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
       </label>
-      {error&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{error}</p>}
+      {error&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{error}{' '}<Link className="underline" href="/contact#send-message">Contact us</Link></p>}
       <button type="submit" disabled={!ready}
         className="min-h-14 w-full rounded-xl bg-emerald-800 px-6 py-3 text-base font-bold text-white disabled:opacity-50">
         {busy?'Saving your request…':'Send my order details — no charge'}
