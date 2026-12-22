@@ -6,7 +6,7 @@ import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
 import type { CartItem } from '@/adapters/cartAdapter';
 import type { ContactInfo, FulfillmentData } from '@/stores/checkout';
 import { sizeInquiryHref } from '@/lib/request-handoff.mjs';
-import { checkCartLine, requestOption } from '@/lib/commerce/request-options';
+import { checkCartLine, marketInquiryOnly, reviewCartSelection } from '@/lib/commerce/request-options';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -35,14 +35,13 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
   const [result,setResult] = useState<Response|null>(null);
 
   const items = useMemo(() => cart.map(line => ({
-    ...line, selection:checkCartLine(line), label:line.variantLabel || line.size || line.variant?.name ||
-      (line.variationId===requestOption(line.slug)?.id ? requestOption(line.slug)?.label : undefined),
+    ...line, selection:checkCartLine(line), ...reviewCartSelection(line),
   })), [cart]);
   const unmatched = items.find(line=>line.selection!=='ok');
 
   const isMarketPickup = fulfillment.type === 'pickup' &&
     fulfillment.pickup?.locationId !== 'browns-mill';
-  const detail = fulfillment.type === 'pickup'
+  const detail = isMarketPickup ? 'Market pickup · please confirm the location and availability' : fulfillment.type === 'pickup'
     ? `Browns Mill area · ${fulfillment.pickup?.date?.toLocaleDateString('en-US') || 'Date not set'} · Mondays 12–5 (subject to confirmation)`
     : fulfillment.type === 'delivery'
     ? `Local delivery review · ${fulfillment.delivery?.address?.city || ''}, GA · ${fulfillment.delivery?.window || ''}`
@@ -136,7 +135,7 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
         <h3 className="font-semibold">Requested items</h3>
         <ul className="mt-3 space-y-2">
           {items.map(line => <li className="flex justify-between gap-4 text-sm" key={line.variationId}>
-            <span>{line.quantity} × {line.name}{line.label?' · '+line.label:''}</span><span>${(line.quantity * line.price).toFixed(2)}</span>
+            <span>{line.quantity} × {line.name}{line.conflict?' · please confirm the size':line.label?' · '+line.label:''}</span><span>${(line.quantity * line.price).toFixed(2)}</span>
           </li>)}
         </ul>
         <p className="mt-3 border-t pt-3 text-xs text-stone-600">
@@ -150,19 +149,19 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
         <button type="button" className="mt-3 font-semibold text-emerald-800 underline"
           onClick={onBack}>Edit details</button>
       </div>
-      {isMarketPickup || unmatched?.selection==='market' ? (
+      {isMarketPickup || items.some(line=>line.selection==='market'||line.marketExclusive||line.isPreorder||marketInquiryOnly(line.slug)) ? (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
           Farmers market pickup uses our separate market preorder flow.
           {' '}<Link href={'/preorder'+(isMarketPickup&&fulfillment.pickup?.locationId?'?market='+encodeURIComponent(fulfillment.pickup.locationId):'')} className="font-semibold underline">View market options</Link>.
           <p className="mt-2">Your cart stays here. Ask about each requested size before reserving.</p>
           {items.map(line=><Link className="block py-2 underline" key={line.variationId}
-            href={sizeInquiryHref(line.slug,line.label,Math.round(line.price*100),isMarketPickup?fulfillment.pickup?.locationId:null,null)}>
-            Ask about {line.name}{line.label?' · '+line.label:''}</Link>)}
+            href={sizeInquiryHref(line.slug,line.label,line.seenCents,isMarketPickup?fulfillment.pickup?.locationId:null,null)}>
+            Ask about {line.name}{line.conflict?' · please confirm the size':line.label?' · '+line.label:''}</Link>)}
         </div>
       ) : unmatched ? (
         <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm">
           We need to check the {unmatched.selection==='price'?'price':'size'} for {unmatched.name}. Your cart is unchanged.{' '}
-          <Link className="underline" href={sizeInquiryHref(unmatched.slug,unmatched.label,Math.round(unmatched.price*100),null,fulfillment.type)}>Ask about this selection</Link>
+          <Link className="underline" href={sizeInquiryHref(unmatched.slug,unmatched.label,unmatched.seenCents,null,fulfillment.type)}>Ask about this selection</Link>
         </p>
       ) : (
         <label className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">

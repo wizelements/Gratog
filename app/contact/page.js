@@ -65,7 +65,7 @@ export default function ContactPage() {
       setFormData((current) => ({
         ...current,
         subject: current.subject || 'Question about market availability',
-        message: current.message || (params.has('size') ? sizeInquiryText(params, name, market?.name) : marketContactMessage(name, market?.name)),
+        message: current.message || ((params.has('size') || params.has('seenCents')) ? sizeInquiryText(params, name, market?.name) : marketContactMessage(name, market?.name)),
       }));
     }
   }, []);

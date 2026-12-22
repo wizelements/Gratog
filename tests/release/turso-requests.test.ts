@@ -18,7 +18,7 @@ vi.mock('@/lib/logger',()=>({logger:{info:vi.fn(),error:vi.fn(),warn:vi.fn()}}))
 vi.mock('@/lib/commerce/request-notifications',()=>({acknowledgeRequest:state.ack,alertRequestOwner:state.owner}));
 import { POST } from '@/app/api/order-requests/route';
 import { GET, PATCH } from '@/app/api/admin/nonmarket-order-requests/route';
-import { checkCartLine } from '@/lib/commerce/request-options';
+import { checkCartLine, reviewCartSelection, readRequestLink } from '@/lib/commerce/request-options';
 import { listRequests, saveRequest, updateRequestStatus } from '@/lib/commerce/turso-requests.mjs';
 
 let folder:string;
@@ -47,7 +47,7 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
     const invalid=[
       { ...line,expectedUnitPriceCents:4796 },{ ...line,expectedUnitPriceCents:undefined },
       { ...line,size:'64 oz' },{...line,variationId:'VSZHBA37GKBBUNT5ESKGGBW2'},
-      { ...line,quantity:true },{ ...line,quantity:1.5 },{ ...line,slug:'pineapple-basil' },
+      { ...line,marketId:'serenbe' },{ ...line,product:'herbal-vibe' },{ ...line,quantity:true },{ ...line,quantity:1.5 },{ ...line,slug:'pineapple-basil' },
       { ...line,slug:'nonexistent' },{ ...line,variant:{id:'large'} },
     ];
     for (const item of invalid) expect((await post({...valid,items:[item]})).status).toBe(422);
@@ -122,5 +122,37 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
     expect(checkCartLine({...cart,price:47.96})).toBe('price');
     expect(checkCartLine({...cart,marketExclusive:true})).toBe('market');
     expect(checkCartLine({...cart,variationId:'VSZHBA37GKBBUNT5ESKGGBW2',size:'64 oz',price:47.96,priceCents:4796})).toBe('size');
+  });
+  it('never promotes contradictory sizes even on market-only carts',()=>{
+    const cart={slug:'kissed-by-gods',name:'Kissed by Gods',marketExclusive:true,
+      variationId:'VSZHBA37GKBBUNT5ESKGGBW2',priceCents:4796,price:47.96,size:'64oz'};
+    expect(checkCartLine(cart)).toBe('market');
+    expect(reviewCartSelection(cart)).toEqual({label:'64 oz',seenCents:4796,conflict:false});
+    for(const line of [{...cart,variantLabel:'16 oz'},{...cart,variationId:'24IR66LLZDKD2NMM3FI4JKPG'},
+      {...cart,catalogObjectId:'unrelated'}]) {
+      expect(checkCartLine(line)).toBe('size');
+      expect(reviewCartSelection(line)).toEqual({label:undefined,seenCents:undefined,conflict:true});
+    }
+    expect(reviewCartSelection({...cart,priceCents:1199}).seenCents).toBeUndefined();
+  });
+  it('guards repeated and contradictory saved-link fields, including aliases and fulfillment',()=>{
+    const read=(s:string)=>readRequestLink(new URLSearchParams(s),'kissed-by-gods');
+    for(const query of ['market=x&marketId=y','fulfillment=unknown','product=x&product=y',
+      'variantId=A&variantId=B','price=11.99&seenCents=4796','price=abc','market=serenbe&fulfillment=delivery',
+      'size=16oz&variationId=VSZHBA37GKBBUNT5ESKGGBW2','variant=16oz&variation=64oz','size=']) {
+      expect(read(query).ambiguous,query).toBe(true);
+    }
+    expect(read('size=64oz&variationId=VSZHBA37GKBBUNT5ESKGGBW2&price=47.96&market=serenbe'))
+      .toMatchObject({selection:'64 oz',market:'serenbe',displayed:4796,ambiguous:false,carriesSize:true,carriesPrice:true});
+    expect(read('variationId=VSZHBA37GKBBUNT5ESKGGBW2').selection).toBe('64 oz');
+    expect(read('price=11.99').carriesPrice).toBe(true);
+  });
+  it('retains the owner-confirmed Herbal Vibe website estimate and rejects the other channel price',async()=>{
+    const herb={slug:'herbal-vibe',quantity:1,variationId:'AS4OJS33FJEHZMJ5W24IJ6TV',size:'Regular'};
+    const send=(cents:number)=>post({...valid,requestId:randomUUID(),items:[{...herb,expectedUnitPriceCents:cents}]});
+    expect((await send(1499)).status).toBe(422);
+    const saved=await send(1599);
+    expect(saved.status).toBe(201);
+    expect((await saved.json()).items[0]).toMatchObject({...herb,unitPriceCents:1599});
   });
 });

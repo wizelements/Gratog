@@ -4,7 +4,7 @@ import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
-import { marketInquiryOnly, requestOption } from '@/lib/commerce/request-options';
+import { marketInquiryOnly, readRequestLink, requestOption } from '@/lib/commerce/request-options';
 import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
 const FLAVORS = [
@@ -26,15 +26,13 @@ const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 t
 function Form() {
   const query=useSearchParams();
   const requested=query.get('product')||'';
-  const ambiguous=['product','market','marketId','size','variationId','variant','fulfillment'].some(key=>query.getAll(key).length>1);
-  const carriesSize=['size','variant','variationId','variantId','variation','catalogObjectId'].some(key=>query.has(key));
-  const market=query.get('market')||query.get('marketId')||'';
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
     :['passion-guava-pineapple','passion-guava-pineapple-lemonade','passion-fruit-guava-pineapple-lemonade'].includes(requested)?'passion-guava-pineapple'
     :requested==='soursop-chai'||requested==='soursop-chai-sea-moss-gel'?'soursop-chai-gel'
     :requested==='herbal-vibes'?'herbal-vibe':requested;
+  const {ambiguous,market,selection,displayed,carriesSize,carriesPrice}=readRequestLink(query,initialSlug);
   const [quantities,setQuantities]=useState<Record<string,number>>(
-    !carriesSize&&!market&&MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
+    !ambiguous&&!carriesSize&&!carriesPrice&&!market&&MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
   const [method,setMethod]=useState<Method>(()=>initialRequestFulfillment(query.get('fulfillment')) as Method);
   const [name,setName]=useState('');
   const [email,setEmail]=useState('');
@@ -83,7 +81,7 @@ function Form() {
     } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
   }
-  if(!ambiguous && !carriesSize && marketInquiryOnly(initialSlug)) {
+  if(!ambiguous && !carriesSize && !carriesPrice && marketInquiryOnly(initialSlug)) {
     const params=new URLSearchParams({product:initialSlug});
     if(market)params.set('market',market);
     return <main className="mx-auto max-w-xl space-y-4 p-6">
@@ -92,13 +90,11 @@ function Form() {
       <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 text-white" href={'/preorder?'+params.toString()}>View market options</Link>
     </main>;
   }
-  if(ambiguous || market || carriesSize || (requested && !MENU.some(item=>item.slug===initialSlug))) {
-    const selection=query.get('size')||query.get('variant')||query.get('variation')||query.get('variationId')||query.get('variantId')||query.get('catalogObjectId');
-    const displayed=query.has('price')?Math.round(Number(query.get('price'))*100):Number(query.get('seenCents')||query.get('priceCents'));
-    const href=ambiguous?'/contact#send-message':sizeInquiryHref(requested,selection,displayed,market,method);
+  if(ambiguous || market || carriesSize || carriesPrice || (requested && !MENU.some(item=>item.slug===initialSlug))) {
+    const href=ambiguous?'/contact#send-message':sizeInquiryHref(initialSlug,selection,displayed,market,marketInquiryOnly(initialSlug)?null:method);
     return <main className="mx-auto max-w-xl space-y-5 p-6">
       <h1 className="text-2xl font-bold">Let’s check the details first</h1>
-      <p>We can’t confirm this {market?'market pickup':carriesSize?'size':'product'} on the standard request form. Your selection has not been changed or reserved.</p>
+      <p>{ambiguous?'This link has incomplete or conflicting details. Please confirm the product, size and pickup or delivery option.':'Please confirm the size, price and availability with us.'} Your selection has not been changed or reserved.</p>
       <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white" href={href}>Ask us about availability</Link>
     </main>;
   }
@@ -126,8 +122,8 @@ function Form() {
             className="font-semibold underline">contact our team</Link>.
             You haven’t been charged.
           </p>}
-      <ul className="space-y-1 text-sm">{result.items?.map((item:{slug:string;name:string;quantity:number;unitPriceCents:number})=>
-        <li key={item.slug}>{item.quantity} × {item.name} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
+      <ul className="space-y-1 text-sm">{result.items?.map((item:{slug:string;name:string;size?:string;quantity:number;unitPriceCents:number})=>
+        <li key={item.slug}>{item.quantity} × {item.name}{item.size && item.size!=='Regular'?' · '+item.size:''} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
       <Link href="/weekly-menu" className="block font-semibold underline">Check the current menu for another request</Link>
       <OrderRequestMessage requestId={result.requestId} email={email} />
       <button type="button" onClick={()=>navigator.clipboard?.writeText(reference)}
