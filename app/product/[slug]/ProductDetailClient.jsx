@@ -17,7 +17,7 @@ import { getTrustedProductImages } from '@/lib/product-visual';
 import { track } from '@/utils/analytics';
 import RetentionForm from '@/components/RetentionForm';
 import { getActiveProducts, getProductBySlugOrId } from '@/data/products';
-import { canSelectOrderVariant, isArchivedProduct } from '@/lib/request-handoff.mjs';
+import { canSelectOrderVariant, hasPositiveCheckoutStock, isArchivedProduct, marketPreorderHref } from '@/lib/request-handoff.mjs';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://tasteofgratitude.shop';
 
@@ -27,9 +27,10 @@ export default function ProductDetailClient({ product, slug }) {
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
   const [activeTab, setActiveTab] = useState('flavor');
-  const checkoutReady = product?.checkoutReady !== false;
+  const checkoutReady = hasPositiveCheckoutStock(product);
   const isMarketOnly = Boolean(
     product?.marketPickupOnly ||
+    product?.marketExclusive ||
     product?.preorderOnly ||
     product?.isPreorder ||
     product?.fulfillmentType === 'market_pickup' ||
@@ -45,7 +46,7 @@ export default function ProductDetailClient({ product, slug }) {
     ? '/request-a-flavor?product=blue-lotus-gel'
     : needsOrderRequest
       ? `/order-request?product=${preorderSource}`
-      : `/preorder?utm_source=product_${preorderSource}&utm_campaign=weekly_menu_drop`;
+      : marketPreorderHref(product?.slug || product?.id || slug);
   const productCategoryLabel = product?.categoryLabel || product?.displayCategory || product?.category || product?.intelligentCategory || 'Weekly market item';
 
   // Set default variation on mount
@@ -147,7 +148,7 @@ export default function ProductDetailClient({ product, slug }) {
   };
 
   const displayPrice = selectedVariation?.price || product.price;
-  const stockStatus = product.stock > 0 ? 'in_stock' : product.isPreorder ? 'preorder' : 'out_of_stock';
+  const stockStatus = checkoutReady ? (product.isPreorder ? 'preorder' : 'in_stock') : 'out_of_stock';
   const schemaAvailability = stockStatus === 'preorder'
     ? 'https://schema.org/PreOrder'
     : stockStatus === 'in_stock'
