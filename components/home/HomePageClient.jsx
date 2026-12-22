@@ -164,7 +164,7 @@ export default function HomePageClient({
               <div className="rounded-2xl bg-emerald-50 p-4">
                 <p className="flex items-center gap-2 font-semibold text-emerald-950"><Truck className="h-5 w-5" aria-hidden="true" /> Local delivery</p>
                 <p className="mt-1 text-sm text-stone-700">Tell us what you’d like and where you are. We’ll check delivery and share the total first.</p>
-                <Link href="/catalog" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Start a delivery order</Link>
+                <Link href="/order-request?fulfillment=delivery" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Start a delivery order</Link>
               </div>
               <div className="rounded-2xl bg-stone-100 p-4">
                 <p className="flex items-center gap-2 font-semibold"><MapPin className="h-5 w-5" aria-hidden="true" /> Pickup without a market</p>

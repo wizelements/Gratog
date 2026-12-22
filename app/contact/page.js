@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Mail, MapPin, Phone } from 'lucide-react';
 import { toast } from 'sonner';
+import { getProductBySlugOrId } from '@/data/products';
+import { getActiveMarketPickups } from '@/data/markets';
+import { marketContactMessage, sizeInquiryText } from '@/lib/request-handoff.mjs';
 import {
   CONTACT_PHONE_DISPLAY,
   CONTACT_PHONE_HREF,
@@ -17,6 +20,8 @@ import {
 } from '@/lib/site-config';
 
 export default function ContactPage() {
+  const attempt = useRef(null);
+  const inFlight = useRef(false);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -45,12 +50,33 @@ export default function ContactPage() {
         message: 'Hi! Could you tell me if Monday pickup between 12 and 5 PM near Browns Mill is available? Thanks!',
       }));
     }
+    const knownName = {'apg':'Always Pursue Gratitude','always-pursue-gratitude':'Always Pursue Gratitude',
+      'herbal-vibe':'Herbal Vibe','soursop-chai-gel':'Soursop Chai Gel','pineapple-mango-lemonade':'Pineapple Mango Lemonade'};
+    const key = params.get('product') || '';
+    const name = getProductBySlugOrId(key)?.name || (Object.prototype.hasOwnProperty.call(knownName,key) ? knownName[key] : '');
+    if (params.get('request') === 'product-size') {
+      setIsWebsiteMessage(true);
+      setFormData(current => ({...current, subject:'Question about product sizes',
+        message: sizeInquiryText(params, name)}));
+    }
+    if (params.get('request') === 'market-preorder') {
+      const market = getActiveMarketPickups().find((item) => item.id === params.get('market'));
+      setIsWebsiteMessage(true);
+      setFormData((current) => ({
+        ...current,
+        subject: current.subject || 'Question about market availability',
+        message: current.message || ((params.has('size') || params.has('seenCents')) ? sizeInquiryText(params, name, market?.name) : marketContactMessage(name, market?.name)),
+      }));
+    }
   }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reference, setReference] = useState('');
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     setIsSubmitting(true);
     setError('');
     
@@ -58,25 +84,30 @@ export default function ContactPage() {
       const response = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, requestId: attempt.current || (attempt.current = crypto.randomUUID()) }),
       });
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.success || !data.id) {
         throw new Error(data.error || 'We couldn’t send your message. Please try again.');
       }
       
-      toast.success('Message sent! Thanks for reaching out.');
+      setReference(data.id.slice(-12));
+      toast.success('Message saved. Thanks for reaching out.');
+      attempt.current = null;
       setFormData({ name: '', email: '', subject: '', message: '' });
     } catch (err) {
       setError(err.message || 'We couldn’t send your message. Please try again or email us.');
     } finally {
+      inFlight.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleChange = (e) => {
+    setReference('');
+    attempt.current = null;
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
@@ -159,9 +190,12 @@ export default function ContactPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
+              <div role="status" aria-live="polite">
+                {reference && <p className="rounded-lg bg-emerald-50 p-4 text-emerald-950">Message received. Your reference is <strong>{reference}</strong>. No items have been reserved or charged.</p>}
+              </div>
               {error && (
                 <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md">
-                  {error}
+                  {error}{' '}<a className="underline" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(formData.subject)}&body=${encodeURIComponent(formData.message)}`}>Open your email app with this message</a>
                 </div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
