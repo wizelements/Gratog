@@ -1,0 +1,137 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createClient } from '@libsql/client';
+import { readFile } from 'node:fs/promises';
+import { readCurrentWeeklyMenu, mapWeeklyProductRefs } from '../lib/menus/current-turso.mjs';
+import { diagnoseWeeklyProducts } from '../lib/menus/weekly-diagnostics.mjs';
+
+async function setup() {
+  const db = createClient({ url: ':memory:' });
+  await db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, slug TEXT, active INTEGER)');
+  await db.execute("INSERT INTO markets VALUES ('serenbe', 'serenbe', 1)");
+  await db.execute('CREATE TABLE menus (id TEXT PRIMARY KEY, title TEXT, market_id TEXT, week_start TEXT, week_end TEXT, active INTEGER, archived INTEGER)');
+  await db.execute('CREATE TABLE menu_products (menu_id TEXT, product_id TEXT, position INTEGER)');
+  return db;
+}
+async function menu(db, id, start, end, active = 1, archived = 0) {
+  await db.execute({ sql: 'INSERT INTO menus VALUES (?,?,?,?,?,?,?)', args: [id, 'Weekly menu', 'serenbe', start, end, active, archived] });
+}
+async function product(db, id, ref, position) {
+  await db.execute({ sql: 'INSERT INTO menu_products VALUES (?,?,?)', args: [id, ref, position] });
+}
+const start = '2026-12-21T05:00:00.000Z';
+const end = '2026-12-28T04:59:59.999Z';
+const now = new Date('2026-12-22T18:00:00.000Z');
+
+test('reads exactly one dated active menu and its explicit selection', async () => {
+  const db = await setup();
+  try {
+    await menu(db, 'selected', start, end);
+    for (const [i, ref] of ['calm-waters','supplemint','gracious-roots','kissed-by-gods','melon-rita','passion-guava-pineapple'].entries()) await product(db, 'selected', ref, i);
+    const out = await readCurrentWeeklyMenu(db, now);
+    assert.equal(out.status, 'active');
+    assert.equal(out.menu.marketId, 'serenbe');
+    assert.equal(out.menu.marketSlug, 'serenbe');
+    assert.deepEqual(out.menu.productRefs, ['calm-waters','supplemint','gracious-roots','kissed-by-gods','melon-rita','passion-guava-pineapple']);
+    assert.equal((await readCurrentWeeklyMenu(db, new Date('2026-12-30T18:00:00Z'))).status, 'none');
+    await menu(db, 'overlap', start, end);
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'ambiguous');
+  } finally { db.close(); }
+});
+
+test('no fallback for missing schema, dates, inactive rows or duplicate selection', async () => {
+  const db = await setup();
+  try {
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'none');
+    await menu(db, 'inactive', start, end, 0);
+    await menu(db, 'archived', start, end, 1, 1);
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'none');
+    await menu(db, 'current', start, end);
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'invalid');
+    await product(db, 'current', 'melon-rita', 0);
+    await product(db, 'current', 'MELON-RITA', 1);
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'invalid');
+    await db.execute('DROP TABLE menus');
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'unavailable');
+  } finally { db.close(); }
+});
+
+test('ambiguous and missing references never silently choose a product', () => {
+  const base = [{ id: 'one', slug: 'calm-waters' }, { id: 'two', slug: 'melon-rita' }];
+  assert.equal(mapWeeklyProductRefs(['calm-waters'], base).status, 'mapped');
+  assert.deepEqual(mapWeeklyProductRefs(['unknown'], base).issues, ['missing:unknown']);
+  assert.deepEqual(mapWeeklyProductRefs(['calm-waters'], [...base, { id: 'three', slug: 'calm-waters' }]).issues, ['ambiguous:calm-waters']);
+  assert.equal(mapWeeklyProductRefs(['one','calm-waters'], base).status, 'invalid');
+  assert.equal(mapWeeklyProductRefs(['one'], [{ ...base[0], category: 'inactive' }]).status, 'invalid');
+});
+
+test('refuses misdated, malformed or invalid now instead of assigning a week', async () => {
+  const db = await setup();
+  try {
+    await menu(db, 'bad', '2026-12-22T05:00:00.000Z', end);
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'invalid');
+    assert.equal((await readCurrentWeeklyMenu(db, new Date('invalid'))).status, 'invalid');
+    await db.execute('DELETE FROM menus');
+    await menu(db, 'impossible', '2026-02-30T05:00:00.000Z', '2026-03-08T04:59:59.999Z');
+    assert.equal((await readCurrentWeeklyMenu(db, now)).status, 'invalid');
+  } finally { db.close(); }
+});
+
+test('operator view distinguishes duplicate and missing mappings from stock and price', () => {
+  const products = [
+    { id: 'calm-waters', name: 'Calm Waters' }, { id: 'gracious-roots', name: 'Gracious Roots' },
+    { id: 'passion-guava-pineapple', name: 'Passion Guava Pineapple' },
+    { id: 'melon-rita', name: 'Melon Rita' }, { id: 'herbal-vibe', name: 'Herbal Vibe' },
+  ];
+  const square = (id, name, cents, present) => ({ id, presentAtAllLocations: false, presentAtLocationIds: present ? ['loc'] : [],
+    itemData: { name, variations: [{ itemVariationData: { name: '16 oz', priceMoney: { amount: BigInt(cents), currency: 'USD' } } }] } });
+  const items = [square('calm-1', 'Calm Waters', 1199, true), square('calm-2', 'Calm Waters', 1199, false),
+    square('melon', 'Melon Rita', 1199, true), square('herbal', 'Herbal Vibe', 1499, true)];
+  const out = diagnoseWeeklyProducts(products, items, 'loc', p => p.id === 'herbal-vibe' ? 1599 : 1199);
+  assert.equal(out[0].mapping, 'ambiguous');
+  assert.deepEqual(out[0].candidates.map(c => c.location), ['assigned', 'not_assigned']);
+  assert.equal(out[1].mapping, 'missing');
+  assert.equal(out[2].mapping, 'missing');
+  assert.equal(out[3].price, 'matches_ledger');
+  assert.equal(out[4].price, 'conflict');
+  assert.equal(out[4].observedCents, 1499);
+  assert.ok(out.every(x => x.physicalStock === 'unverified' && x.purchaseEligibility === 'unverified'));
+  const only64 = square('large', 'Melon Rita', 4796, true);
+  only64.itemData.variations[0].itemVariationData.name = '64 oz';
+  assert.equal(diagnoseWeeklyProducts([products[3]], [only64], 'loc', () => 1199)[0].price, 'unverified');
+});
+
+test('public page uses the dated reader and never fabricates a week or listed price', async () => {
+  const page = await readFile(new URL('../app/weekly-menu/page.tsx', import.meta.url), 'utf8');
+  const content = await readFile(new URL('../components/weekly-menu/WeeklyMenuPage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /readCurrentWeeklyMenu\(requestDatabase\(\)\)/);
+  assert.match(page, /The weekly menu is being confirmed/);
+  assert.doesNotMatch(page, /getCurrentWeekRange/);
+  assert.match(content, /Price confirmed with request/);
+  assert.doesNotMatch(content, /product\.price\.toFixed/);
+});
+
+test('ID, variant, location and online channel observations stay separate from stock and checkout',()=>{
+  const refs={example:{itemId:'parent',itemName:'Example',listingOnDec22:'visible',variations:{small:'Regular',large:'64oz'}}};
+  const item={id:'parent',presentAtAllLocations:true,itemData:{name:'Example',ecomVisibility:'HIDDEN',variations:[
+    {id:'small',presentAtAllLocations:true,itemVariationData:{name:'Regular',itemId:'parent',priceMoney:{amount:1199n,currency:'USD'}}},
+    {id:'large',presentAtAllLocations:false,presentAtLocationIds:[],itemVariationData:{name:'64oz',itemId:'parent'}},
+  ]}};
+  const counts=new Map([['small',{quantity:2,countStatus:'reported'}],['large',{quantity:10,countStatus:'reported'}]]);
+  const detect=(items)=>diagnoseWeeklyProducts([{slug:'example',name:'Example'}],items,'loc',()=>1199,refs,counts)[0];
+  const result=detect([item]);
+  assert.equal(result.mapping,'exact_item');
+  assert.equal(result.variations[0].quantity,2);
+  assert.equal(result.variations[1].location,'not_assigned');
+  assert.equal(result.variations[1].quantity,null);
+  assert.equal(result.onlineVisibility,'HIDDEN');
+  assert.equal(result.listingOnDec22,'visible');
+  assert.equal(result.physicalStock,'unverified');
+  assert.equal(result.purchaseEligibility,'unverified');
+  assert.equal(detect([{...item,id:'wrong'}]).mapping,'identity_conflict');
+  assert.equal(detect([item,{...item,id:'duplicate'}]).mapping,'ambiguous');
+  const changed=structuredClone(item);
+  changed.itemData.variations[0].itemVariationData.itemId='wrong';
+  assert.deepEqual(detect([changed]).missingVariations,['small']);
+  assert.equal(detect([changed]).variations[0].quantity,null);
+});

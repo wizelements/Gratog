@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
-import { getActiveMenu } from '@/lib/menus/repository';
-import { logger } from '@/lib/logger';
+import { requestDatabase } from '@/lib/commerce/request-database.mjs';
+import { PRODUCTS } from '@/data/products';
+import { getActiveMarketPickups } from '@/data/markets';
+import { publicMenus } from '@/lib/menus/published-menus.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,7 +20,7 @@ const NO_STORE_HEADERS = {
  */
 export async function GET() {
   try {
-    const menu = await getActiveMenu();
+    const menu = (await publicMenus(requestDatabase(), PRODUCTS, getActiveMarketPickups()))[0] || null;
 
     return NextResponse.json(
       {
@@ -27,8 +29,7 @@ export async function GET() {
       },
       { headers: NO_STORE_HEADERS }
     );
-  } catch (error: any) {
-    logger.error('API', 'Current menu fetch error', error);
+  } catch {
 
     return NextResponse.json(
       {
@@ -36,7 +37,7 @@ export async function GET() {
         error: 'Failed to fetch current menu',
         menu: null,
       },
-      { status: 500, headers: NO_STORE_HEADERS }
+      { status: 503, headers: NO_STORE_HEADERS }
     );
   }
 }
