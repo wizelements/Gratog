@@ -918,7 +918,8 @@ function PreorderPageContent() {
           ) : products.length === 0 ? (
             <div className="text-center py-20 px-4">
               <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-              <p className="text-gray-600">No products available. Please try again later.</p>
+              <p className="text-gray-600">No products are available to reserve online right now.</p>
+              <Link href="/contact?request=market-preorder" className="mt-3 inline-block font-semibold text-emerald-800 underline">Ask us about market availability</Link>
               <div className="mt-6 text-left max-w-md mx-auto">
                 <RetentionForm
                   intent="weekly_menu_email"
