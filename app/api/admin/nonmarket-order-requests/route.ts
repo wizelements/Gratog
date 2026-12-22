@@ -18,7 +18,7 @@ const fail=(code:string,status=422)=>NextResponse.json({success:false,code}, {st
 export const GET=withAdminMiddleware(async(request)=>{
   try{
     const db=requestDatabase();
-    await ensureTursoAdminSchema(db);
+    if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     if(!await verifyAdminInTurso(db,request.admin))return fail('SESSION_EXPIRED',401);
     const at=request.nextUrl.searchParams.get('beforeAt');
     const id=request.nextUrl.searchParams.get('beforeId');
@@ -40,7 +40,7 @@ export const PATCH=withAdminMiddleware(async(request)=>{
   if(!allowed.includes(status))return fail('STATUS_REQUIRES_PAYMENT_VERIFICATION');
   try{
     const db=requestDatabase();
-    await ensureTursoAdminSchema(db);
+    if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     if(!await verifyAdminInTurso(db,request.admin))return fail('SESSION_EXPIRED',401);
     await ensureRequests(db);
     const result=await updateRequestStatus(db,id,status,request.admin.email);

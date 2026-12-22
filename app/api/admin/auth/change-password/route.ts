@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { timingSafeEqual } from 'node:crypto';
 import { getAdminSession } from '@/lib/admin-session';
-import { getTursoAdminClient, ensureTursoAdminSchema, verifyAdminInTurso,
+import { sessionDatabase } from '@/lib/auth/session-database.mjs';
+import { verifyAdminInTurso,
   changeTursoAdminPassword, logTursoAdminEvent } from '@/lib/auth/turso-admin-store.mjs';
 
 const Schema = z.object({
@@ -25,8 +26,7 @@ export async function POST(req: NextRequest) {
   try {
     const claim = await getAdminSession(req);
     if (!claim) return fail(401, 'Sign in again');
-    const db = getTursoAdminClient();
-    await ensureTursoAdminSchema(db);
+    const db = await sessionDatabase();
     const admin = await verifyAdminInTurso(db, claim);
     if (!admin) return fail(401, 'Sign in again');
     const updated = await changeTursoAdminPassword(db, admin, input.data.currentPassword, input.data.newPassword);

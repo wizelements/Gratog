@@ -1,3 +1,4 @@
+import { APPROVED_IMAGES, approvedCuratedImage, approvedLiveImage, approvedFallbackForProduct } from '@/lib/approved-product-images.mjs';
 import { applyMerchantPrice } from '@/lib/merchant-pricing';
 import { findUnapprovedCurrentMenuItem } from '@/lib/order-admission';
 
@@ -48,6 +49,9 @@ export interface MarketProduct {
 
 const FALLBACK_IMAGE = '/images/sea-moss-default.svg';
 
+// Owner-selected seven-ingredient label. Keep this fallback independent of menu eligibility.
+const PINEAPPLE_BASIL_IVORY = 'https://items-images-production.s3.us-west-2.amazonaws.com/files/d254d87636e1879520a69fd9f6d9234dab19e395/original.png';
+
 function archivedProduct(slug: string, name: string, reason: string): MarketProduct {
   return {
     id: `${slug}-archived`,
@@ -69,7 +73,7 @@ function archivedProduct(slug: string, name: string, reason: string): MarketProd
     inventoryStatus: 'inactive',
     featured: false,
     seasonal: false,
-    image: FALLBACK_IMAGE,
+    image: slug === 'pineapple-basil' ? PINEAPPLE_BASIL_IVORY : FALLBACK_IMAGE,
     seoTitle: 'Archived Product | Taste of Gratitude',
     seoDescription: 'Archived Taste of Gratitude product.',
     activeWeeklyMenu: false,
@@ -878,7 +882,7 @@ export const PRODUCTS: MarketProduct[] = [
   archivedProduct('berry-zinger', 'Berry Zinger', 'Berry Zinger is archived because the Square catalog entry lacks required storefront content (description, image, ingredients, benefits).'),
   archivedProduct('horchata', 'Horchata', 'Horchata is archived because the Square catalog entry lacks required storefront content (description, image, ingredients, benefits).'),
   archivedProduct('cream-topping', 'Cream Topping', 'Cream Topping is archived because it is an incomplete Square modifier/add-on item without required storefront content.'),
-];
+].map(product => approvedCuratedImage(product));
 
 const CATEGORY_LABELS: Record<ProductCategory, string> = {
   lemonades: 'Lemonades & Drinks',
@@ -1100,6 +1104,7 @@ export function mergeWithCuratedProduct<T extends Record<string, any>>(liveProdu
   // Square's live "Blue Lotus" is the very same 16 oz sea moss gel as the
   // older curated "Blue Lotus Gel". Merge by merchant-approved alias to avoid
   // showing the obsolete 2 oz sample or a second uncheckoutable product.
+  liveProduct = approvedLiveImage(liveProduct);
   const isBlueLotusSquareGel =
     normalizeProductKey(liveProduct.name) === 'blue-lotus' &&
     liveProduct.source === 'square_sync';
@@ -1111,16 +1116,25 @@ export function mergeWithCuratedProduct<T extends Record<string, any>>(liveProdu
   if (!curated) return applyMerchantPrice(liveProduct);
 
   const curatedProduct = toStorefrontProduct(curated, index);
+  const fallback = approvedFallbackForProduct(liveProduct, curated);
+  const safeImage = (image: any) => !fallback.allowed &&
+    (typeof image === 'string' ? image : image?.url) === fallback.replacement ? undefined : image;
   const availableVariations = Array.isArray(liveProduct.variations) && liveProduct.variations.length > 0
     ? liveProduct.variations
     : curatedProduct.variations;
   const liveVariations = isBlueLotusSquareGel
     ? availableVariations.filter((variant: Record<string, any>) => /^16\s*oz(?:\b|$)/i.test(String(variant.name || '').trim()))
     : availableVariations;
-  const liveImages = Array.isArray(liveProduct.images) && liveProduct.images.length > 0
-    ? liveProduct.images
-    : curatedProduct.images;
-  const liveImage = liveProduct.image || liveProduct.displayImage || curatedProduct.image;
+  const sourceImages = Array.isArray(liveProduct.images)
+    ? liveProduct.images.filter((image: any) => fallback.allowed ||
+      (typeof image === 'string' ? image : image?.url) !== fallback.replacement)
+    : [];
+  const liveImages = sourceImages.length > 0
+    ? sourceImages
+    : fallback.allowed ? curatedProduct.images : [FALLBACK_IMAGE];
+  const liveImage = safeImage(liveProduct.image) || safeImage(liveProduct.displayImage) ||
+    (APPROVED_IMAGES.some(entry => entry.slug === curated.slug) && liveImages[0]) ||
+    (fallback.allowed ? curatedProduct.image : FALLBACK_IMAGE);
   // Merchant-approved 16 oz Blue Lotus is $36. Never inherit the obsolete
   // Square 35-dollar default or surface a second sample variation.
   const livePrice = isBlueLotusSquareGel ? curatedProduct.price
@@ -1176,6 +1190,8 @@ export function mergeWithCuratedProduct<T extends Record<string, any>>(liveProdu
     benefitStory: curated.shortDescription,
     tags: Array.from(new Set([...(liveProduct.tags || []), ...(curated.tags || [])])),
     ingredients: curatedProduct.ingredients,
+    ...(!fallback.allowed && liveProduct.displayImage && !safeImage(liveProduct.displayImage)
+      ? { displayImage: FALLBACK_IMAGE } : {}),
     image: liveImage,
     images: liveImages,
     imageAlt: `${curated.name} from Taste of Gratitude`,
