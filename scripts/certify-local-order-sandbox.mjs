@@ -375,10 +375,19 @@ try {
   check('Unsupported size cannot become the standard bottle',size.status===422 && size.data.code==='SIZE_REQUIRES_INQUIRY');
   const marketOnly=await post('/api/order-requests',{...nonmarketRequest,items:[{slug:'kissed-by-gods',quantity:1,expectedUnitPriceCents:1199}]});
   check('Market-only drinks cannot be converted to Browns Mill pickup',marketOnly.status===422 && marketOnly.data.code==='MARKET_FLOW_REQUIRED');
+  for (const [label,line,code] of [
+    ['Market-only item without market flags',{slug:'calm-waters',quantity:1,expectedUnitPriceCents:1199},'MARKET_FLOW_REQUIRED'],
+    ['Unsupported variation on a standard request',{slug:'apg',quantity:1,size:'64oz',expectedUnitPriceCents:1299},'SIZE_REQUIRES_INQUIRY'],
+    ['Missing displayed estimate',{slug:'herbal-vibe',quantity:1},'PRICE_REVIEW_REQUIRED'],
+    ['Cross-channel price conflict',{slug:'herbal-vibe',quantity:1,expectedUnitPriceCents:1499},'PRICE_CHANGED']
+  ]) {
+    const rejected=await post('/api/order-requests',{...nonmarketRequest,requestId:randomUUID(),items:[line]});
+    check(label+' is refused before storage',rejected.status===422 && rejected.data.code===code);
+  }
   const multi=await post('/api/order-requests',nonmarketRequest);
   check('Saved 2-product nonmarket request stays unpaid',
     multi.status===201&&multi.data.success===true&&multi.data.paymentStatus==='not_charged'&&
-      multi.data.merchandiseTotalCents===4197,
+      multi.data.merchandiseTotalCents===4197&&multi.data.items?.[0]?.unitPriceCents===1299&&multi.data.items?.[1]?.unitPriceCents===1599,
     {status:multi.status,total:multi.data.merchandiseTotalCents});
   const multiRecord=(await requestRows(multi.data.requestId))[0];
   check('Nonmarket libSQL record includes all merchant-priced cart lines and prevents phantom reservation',
@@ -416,6 +425,7 @@ try {
   const multiDuplicate=await post('/api/order-requests',nonmarketRequest);
   check('Idempotent nonmarket retry returns original request without a second email',
     multiDuplicate.status===200&&multiDuplicate.data.requestId===multi.data.requestId&&
+    JSON.stringify(multiDuplicate.data.items)===JSON.stringify(multi.data.items)&&multiDuplicate.data.merchandiseTotalCents===4197&&
     (await requestRows(multi.data.requestId)).length===1 &&
     multiRecord.customerContact.email.status==='unavailable' &&
     (await requestRows(multi.data.requestId))[0].customerContact.email.attemptedAt===multiRecord.customerContact.email.attemptedAt &&

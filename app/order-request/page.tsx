@@ -49,7 +49,8 @@ function Form() {
   const items=useMemo(()=>MENU.filter(item=>Number(quantities[item.slug]||0)>0)
     .map(item=>({...item,quantity:quantities[item.slug]})),[quantities]);
   const estimated=items.reduce((sum,item)=>sum+item.price*item.quantity,0);
-  const ready=consent&&!busy&&items.length>0&&name.trim()&&email.trim()&&
+  const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const ready=consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
     (method==='pickup'?Boolean(date):
       Boolean(address.street&&address.city&&address.zip&&(method==='shipping'||window)));
   async function send(event:FormEvent) {
@@ -166,7 +167,8 @@ function Form() {
         <legend className="px-1 text-lg font-bold">2. Your details</legend>
         <div className="space-y-3">
           <label className="block text-sm font-semibold">Name<input required value={name} onChange={e=>setName(e.target.value)} className={inputClass}/></label>
-          <label className="block text-sm font-semibold">Email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className={inputClass}/></label>
+          <label className="block text-sm font-semibold">Email<input required type="email" aria-invalid={Boolean(email&&!emailOk)} aria-describedby={email&&!emailOk?'email-hint':undefined} value={email} onChange={e=>setEmail(e.target.value)} className={inputClass}/></label>
+          {email&&!emailOk&&<p id="email-hint" className="text-sm text-amber-900">Enter a complete email address so we can reply.</p>}
           <label className="block text-sm font-semibold">Phone (optional)<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} className={inputClass}/></label>
         </div>
       </fieldset>
@@ -192,7 +194,7 @@ function Form() {
             </div>}
       </fieldset>
       <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-4 w-4"/>
+        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
         <span><strong>I understand my order isn’t confirmed yet.</strong>
         {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
       </label>
