@@ -29,7 +29,6 @@ import {
 } from '@/data/products';
 import {
   getWeeklyMenuProducts,
-  buildWeeklyMenu,
 } from '@/data/weeklyMenu';
 
 const ORDERING_STEPS = [
@@ -41,9 +40,7 @@ const ORDERING_STEPS = [
 
 function availabilityLabel(product) {
   if (product.soldOut || product.inventoryStatus === 'sold_out') return 'Sold out';
-  if (product.inventoryStatus === 'limited' || product.weeklyStatus === 'limited') return 'Small batch';
-  if (product.preorderOnly || product.isPreorder) return 'Reserve for pickup';
-  return 'Available this week';
+  return 'Check availability';
 }
 
 function ProductMarketCard({ product, commerceProduct = null, priority = false }) {
@@ -105,10 +102,7 @@ export default function HomePageClient({
   initialFeaturedProducts = [],
   organizationSchema,
   faqSchema,
-  weekStart,
-  weekEnd,
 }) {
-  const weeklyMenu = useMemo(() => buildWeeklyMenu(weekStart, weekEnd), [weekStart, weekEnd]);
   const weeklyProducts = useMemo(() => getWeeklyMenuProducts('all').slice(0, 6), []);
   const commerceProductByKey = useMemo(() => {
     const map = new Map();
@@ -174,7 +168,7 @@ export default function HomePageClient({
               <div className="rounded-2xl border border-stone-200 bg-white p-4">
                 <p className="flex items-center gap-2 font-semibold"><Store className="h-5 w-5" aria-hidden="true" /> Prefer a market?</p>
                 <p className="mt-1 text-sm text-stone-700">Stop by the booth or arrange pickup for a confirmed market preorder.</p>
-                <Link href="/weekly-menu" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Browse market preorders</Link>
+                <Link href="/weekly-menu" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Check the weekly menu</Link>
               </div>
             </div>
           </div>
@@ -265,7 +259,7 @@ export default function HomePageClient({
                 </div>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <Button asChild className="h-11 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
-                    <Link href="/weekly-menu">Preorder for pickup</Link>
+                    <Link href="/weekly-menu">Check market availability</Link>
                   </Button>
                   <Button asChild variant="outline" className="h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
                     <Link href={`/markets#${market.id}`}>Market details</Link>

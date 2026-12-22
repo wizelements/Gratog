@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPublicMenus } from '@/lib/menus/repository';
+import { readPublicSelection } from '@/lib/menus/read-public-selection';
 import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
@@ -14,12 +14,13 @@ const NO_STORE_HEADERS = {
 
 /**
  * GET /api/menus
- * Public: list current and intentionally archived menus.
+ * Public: only the current validated selection. Archives lack proof of publication.
  * Inactive, unarchived menus remain private admin drafts.
  */
 export async function GET() {
   try {
-    const menus = await getPublicMenus();
+    const current = await readPublicSelection();
+    const menus = current ? [current.menu] : [];
 
     return NextResponse.json(
       {
@@ -29,7 +30,7 @@ export async function GET() {
       },
       { headers: NO_STORE_HEADERS }
     );
-  } catch (error: any) {
+  } catch (error) {
     logger.error('API', 'Public menus fetch error', error);
 
     return NextResponse.json(

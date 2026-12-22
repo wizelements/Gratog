@@ -29,6 +29,8 @@ import {
 } from '@/components/ui/accordion';
 import { track } from '@/utils/analytics';
 import { getActiveMarketPickups } from '@/data/markets';
+import { requestProductKey } from '@/lib/commerce/request-options';
+import { isArchivedProduct, marketContactHref, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
 const DAY_LABELS: Record<number, string> = {
   0: 'Sunday',
@@ -81,6 +83,7 @@ interface PublicMarket {
 
 interface ProductItem {
   id: string;
+  productKey: string;
   name: string;
   category: string;
   emoji: string;
@@ -99,8 +102,8 @@ const TRUST_POINTS = [
 
 const EXPERIENCE_STEPS = [
   {
-    title: 'Preorder your favorites',
-    text: 'Choose your favorites for pickup at Serenbe.',
+    title: 'Ask about your favorites',
+    text: 'Check which flavors and pickup times we can confirm at Serenbe.',
   },
   {
     title: 'Come say hello at the booth',
@@ -115,11 +118,11 @@ const EXPERIENCE_STEPS = [
 const FAQ_ITEMS = [
   {
     question: 'Should I preorder or shop at the booth?',
-    answer: 'If you have a favorite, send a preorder early. You’re always welcome to stop by and see what’s fresh.',
+    answer: 'Ask us about a favorite before your visit, or stop by the booth to see what’s available.',
   },
   {
     question: 'When should I place a preorder?',
-    answer: 'We make small batches, so it helps to order early. Check the deadline on the Serenbe menu.',
+    answer: 'Check the Serenbe pickup details and ask whether preorders are open before making plans.',
   },
   {
     question: 'Where do I pick up my order?',
@@ -127,7 +130,7 @@ const FAQ_ITEMS = [
   },
   {
     question: 'Will there be walk-up inventory?',
-    answer: 'We bring what’s fresh that day. Send a preorder request if you have your heart set on a favorite; we’ll confirm availability.',
+    answer: 'Selections can change throughout the day. Ask us about a favorite before you make the trip.',
   },
 ];
 
@@ -167,7 +170,7 @@ function getMarketMeta(market: PublicMarket) {
     dayName,
     hours: formatHoursRange(market.hours),
     pickupDays: market.pickupDays || `${dayName} pickup`,
-    preorderCutoff: market.preorderCutoff || 'Order early in the week to reserve your batch',
+    preorderCutoff: market.preorderCutoff || 'Ask us about pickup times and order deadlines.',
     parkingNotes: market.parkingNotes || 'Use posted market parking and look for the Taste of Gratitude booth.',
   };
 }
@@ -178,7 +181,7 @@ function MarketCard({ market }: { market: PublicMarket }) {
   const [nextMarketLabel, setNextMarketLabel] = useState('Schedule updating');
   useEffect(() => {
     setNextMarketLabel(getNextMarketLabel(market));
-  }, [market.dayOfWeek, market.recurrence]);
+  }, [market]);
   const fullAddress = getFullAddress(market);
   const mapsUrl = market.mapsUrl || `https://maps.google.com/?q=${encodeURIComponent(fullAddress)}`;
 
@@ -228,7 +231,7 @@ function MarketCard({ market }: { market: PublicMarket }) {
 
       <div className="mt-5 flex flex-wrap gap-2">
         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-          Preorder for pickup
+          Pickup by confirmation
         </span>
         <span className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-stone-700">
           Ask about today’s selection
@@ -246,8 +249,8 @@ function MarketCard({ market }: { market: PublicMarket }) {
         <RetentionForm
           intent="weekly_menu_email"
           source={`markets_page_${market.id}`}
-          title={`Get ${market.shortName || market.name} updates`}
-          description={`Receive the weekly menu and pickup reminders for ${market.shortName || market.name}.`}
+          title={`Request ${market.shortName || market.name} updates`}
+          description="Sign up for market news. Please confirm pickup separately."
           cta="Email me market reminders"
           collectEmail
           collectPhone={false}
@@ -263,7 +266,7 @@ function MarketCard({ market }: { market: PublicMarket }) {
             onClick={() => track('market_preorder_click', { source: 'markets_page_card', marketId: market.id })}
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            Preorder for pickup
+            Check pickup options
           </Link>
         </Button>
         <Button asChild variant="outline" className="h-12 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
@@ -304,7 +307,7 @@ function MarketCardSkeleton() {
 function ProductPreviewCard({ product }: { product: ProductItem }) {
   return (
     <Link
-      href={`/preorder?category=${encodeURIComponent(product.category)}`}
+      href={sizeInquiryHref(product.productKey, null, Math.round(product.price * 100), 'serenbe', null)}
       className="group flex min-w-[210px] max-w-[230px] snap-start gap-3 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md lg:min-w-0 lg:max-w-none"
     >
       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-emerald-50">
@@ -319,7 +322,7 @@ function ProductPreviewCard({ product }: { product: ProductItem }) {
         </p>
         <p className="mt-1 text-sm font-bold text-emerald-800">${product.price.toFixed(2)}</p>
         <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-stone-500">
-          Reserve for pickup <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          Ask about pickup <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </p>
       </div>
     </Link>
@@ -377,17 +380,18 @@ export default function MarketsPage() {
 
         const data = await response.json();
         const transformedProducts = (data.products || [])
-          .filter((p: any) => p.available !== false && (p.inStock !== false || p.isPreorder === true || p.purchaseStatus === 'preorder'))
+          .filter((p: any) => !isArchivedProduct(p) && !p.soldOut && !p.isDeleted && !p.is_deleted && p.available !== false && (p.inStock !== false || p.isPreorder === true || p.purchaseStatus === 'preorder'))
           .map((p: any) => {
             const { category, emoji } = getCategoryAndEmoji(p);
             const name = (p.name || '').toLowerCase();
 
             return {
               id: p.id,
+              productKey: requestProductKey(p.curatedProductId || p.slug || p.id),
               name: p.name,
               category,
               emoji,
-              price: p.price || (p.priceCents || 0) / 100,
+              price: Number(p.price ?? p.priceCents / 100),
               image: p.image,
               description: p.description,
               isPopular: p.isPopular || name.includes('original'),
@@ -395,7 +399,8 @@ export default function MarketsPage() {
             };
           });
 
-        setProducts(transformedProducts);
+        setProducts(transformedProducts.filter((item: ProductItem) =>
+          item.productKey && Number.isFinite(item.price) && item.price > 0));
       } catch (error) {
         console.error('Failed to fetch products:', error);
         // Never invent a sellable menu or price when the live catalog is unavailable.
@@ -471,9 +476,9 @@ export default function MarketsPage() {
                 </a>
               </Button>
               <Button asChild variant="outline" className="min-h-[52px] rounded-full border-emerald-200 bg-white px-7 text-base font-semibold text-emerald-900 hover:bg-emerald-50">
-                <Link href="/preorder?utm_source=markets_hero&utm_campaign=weekly_menu_drop" onClick={() => track('market_preorder_click', { source: 'markets_page_hero' })}>
+                <Link href="/preorder?market=serenbe&utm_source=markets_hero&utm_campaign=weekly_menu_drop" onClick={() => track('market_preorder_click', { source: 'markets_page_hero' })}>
                   <ShoppingBag className="h-5 w-5" aria-hidden="true" />
-                  Preorder your favorites
+                  Check Serenbe pickup
                 </Link>
               </Button>
             </div>
@@ -503,8 +508,8 @@ export default function MarketsPage() {
                 <p className="text-sm font-bold text-emerald-900">How market pickup works</p>
                 <ol className="mt-3 grid gap-2 text-sm text-stone-700 sm:grid-cols-3">
                   <li className="rounded-2xl bg-emerald-50 p-3"><span className="font-semibold text-stone-950">1.</span> Browse</li>
-                  <li className="rounded-2xl bg-emerald-50 p-3"><span className="font-semibold text-stone-950">2.</span> Preorder</li>
-                  <li className="rounded-2xl bg-emerald-50 p-3"><span className="font-semibold text-stone-950">3.</span> Pickup</li>
+                  <li className="rounded-2xl bg-emerald-50 p-3"><span className="font-semibold text-stone-950">2.</span> Ask</li>
+                  <li className="rounded-2xl bg-emerald-50 p-3"><span className="font-semibold text-stone-950">3.</span> Confirm pickup</li>
                 </ol>
               </div>
             </div>
@@ -539,14 +544,14 @@ export default function MarketsPage() {
               <p className="font-semibold text-amber-950">{marketsError}</p>
               <p className="mt-1 text-sm text-amber-800">You can still browse our menu. Please confirm market details before making a trip.</p>
               <Button asChild className="mt-5 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
-                <Link href="/catalog">Browse Catalog</Link>
+                <Link href={marketContactHref(null, 'serenbe')}>Ask about Serenbe pickup</Link>
               </Button>
             </div>
           ) : markets.length === 0 ? (
             <div className="rounded-[1.75rem] border border-stone-200 bg-white p-6 text-center">
               <Store className="mx-auto mb-3 h-8 w-8 text-stone-400" aria-hidden="true" />
               <p className="font-semibold text-stone-950">No markets listed yet.</p>
-              <p className="mt-1 text-sm text-stone-600">We're setting up the next market schedule. Browse the catalog in the meantime.</p>
+              <Link className="mt-2 inline-block font-semibold text-emerald-800 underline" href={marketContactHref(null, 'serenbe')}>Ask about the Serenbe schedule</Link>
             </div>
           ) : (
             <div className="grid gap-5 lg:grid-cols-2">
@@ -574,11 +579,11 @@ export default function MarketsPage() {
             <div>
               <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.16em] text-emerald-100">
                 <SunMedium className="h-4 w-4" aria-hidden="true" />
-                Fresh this week
+                From the catalog
               </p>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight">A few fresh favorites to explore.</h2>
               <p className="mt-3 text-emerald-50/90">
-                Looking for a familiar favorite or something new? Explore a few picks, then browse the full menu.
+                Ask which flavors and prices we can confirm for your visit. Nothing is held when you send a question.
               </p>
               <Button asChild className="mt-5 h-12 rounded-full bg-white text-emerald-950 hover:bg-emerald-50">
                 <Link href="/catalog">
@@ -602,7 +607,8 @@ export default function MarketsPage() {
               </div>
             ) : (
               <div className="rounded-2xl border border-white/15 bg-white/10 p-5 text-emerald-50">
-                We couldn’t load today’s favorites. You can still browse the menu or check Serenbe pickup details.
+                We couldn’t load today’s favorites.{' '}
+                <Link className="font-semibold underline" href={marketContactHref(null, 'serenbe')}>Ask what’s available at Serenbe.</Link>
               </div>
             )}
           </div>
@@ -643,10 +649,10 @@ export default function MarketsPage() {
             </div>
             <div className="grid gap-3 sm:flex">
               <Button asChild className="h-12 rounded-full bg-white px-6 text-emerald-950 hover:bg-emerald-50">
-                <Link href="/preorder">See This Week’s Menu</Link>
+                <Link href="/weekly-menu">View Weekly Menu</Link>
               </Button>
               <Button asChild variant="outline" className="h-12 rounded-full border-white/30 bg-transparent px-6 text-white hover:bg-white/10 hover:text-white">
-                <Link href="/weekly-menu">View Weekly Menu</Link>
+                <Link href={marketContactHref(null, 'serenbe')}>Ask about pickup</Link>
               </Button>
             </div>
           </div>
@@ -656,7 +662,7 @@ export default function MarketsPage() {
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-emerald-900/10 bg-white/95 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-2xl backdrop-blur md:hidden" aria-label="Market quick actions">
         <div className="grid grid-cols-2 gap-3">
           <Button asChild className="h-12 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
-            <Link href="/preorder">See This Week’s Menu</Link>
+            <Link href="/weekly-menu">View Weekly Menu</Link>
           </Button>
           <Button asChild variant="outline" className="h-12 rounded-full border-emerald-200 text-emerald-900 hover:bg-emerald-50">
             <a href="#market-list">Serenbe Details</a>
