@@ -321,7 +321,10 @@ export default function ProductDetailClient({ product, slug }) {
             )}
 
             {/* Variations (only when multiple options exist or not Blue Lotus) */}
-            {(product.slug !== 'blue-lotus' || product.variations?.length !== 1) &&
+            {!canAddToCart && product.variations?.length > 1 && (
+              <p className="text-sm text-stone-600">Other sizes may be available. <Link href="/contact?request=product-size" className="font-semibold underline">Ask us about other sizes</Link>.</p>
+            )}
+            {canAddToCart && (product.slug !== 'blue-lotus' || product.variations?.length !== 1) &&
               product.variations?.length > 0 && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -419,7 +422,7 @@ export default function ProductDetailClient({ product, slug }) {
                         href={preorderHref}
                         onClick={() => track('product_preorder_click', { productId: product.id || product.slug, productName: product.name, source: 'product_market_fallback' })}
                       >
-                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : 'Reserve for pickup'}
+                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : !checkoutReady ? 'Request this item — no charge' : 'Reserve for pickup'}
                       </Link>
                     </Button>
                     <Button asChild variant="outline" className="h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
