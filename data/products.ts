@@ -48,6 +48,10 @@ export interface MarketProduct {
 
 const FALLBACK_IMAGE = '/images/sea-moss-default.svg';
 
+// Owner-selected seven-ingredient label. Keep this fallback independent of menu eligibility.
+const PINEAPPLE_BASIL_IVORY = 'https://items-images-production.s3.us-west-2.amazonaws.com/files/d254d87636e1879520a69fd9f6d9234dab19e395/original.png';
+const PREVIOUS_PINEAPPLE_BASIL = 'https://items-images-production.s3.us-west-2.amazonaws.com/files/bfaf74e63637540287b17313937179fecd5fe3d4/original.jpeg';
+
 function archivedProduct(slug: string, name: string, reason: string): MarketProduct {
   return {
     id: `${slug}-archived`,
@@ -69,7 +73,7 @@ function archivedProduct(slug: string, name: string, reason: string): MarketProd
     inventoryStatus: 'inactive',
     featured: false,
     seasonal: false,
-    image: FALLBACK_IMAGE,
+    image: slug === 'pineapple-basil' ? PINEAPPLE_BASIL_IVORY : FALLBACK_IMAGE,
     seoTitle: 'Archived Product | Taste of Gratitude',
     seoDescription: 'Archived Taste of Gratitude product.',
     activeWeeklyMenu: false,
@@ -1117,10 +1121,14 @@ export function mergeWithCuratedProduct<T extends Record<string, any>>(liveProdu
   const liveVariations = isBlueLotusSquareGel
     ? availableVariations.filter((variant: Record<string, any>) => /^16\s*oz(?:\b|$)/i.test(String(variant.name || '').trim()))
     : availableVariations;
+  // Only replace the observed stale image. A future Square primary must win.
+  const isBasil = curated.slug === 'pineapple-basil';
+  const refreshBasil = (url: string) => url === PREVIOUS_PINEAPPLE_BASIL ? PINEAPPLE_BASIL_IVORY : url;
   const liveImages = Array.isArray(liveProduct.images) && liveProduct.images.length > 0
-    ? liveProduct.images
+    ? (isBasil ? liveProduct.images.map(refreshBasil) : liveProduct.images)
     : curatedProduct.images;
-  const liveImage = liveProduct.image || liveProduct.displayImage || curatedProduct.image;
+  const primaryImage = liveProduct.image || liveProduct.displayImage || (isBasil && liveImages[0]) || curatedProduct.image;
+  const liveImage = isBasil ? refreshBasil(primaryImage) : primaryImage;
   // Merchant-approved 16 oz Blue Lotus is $36. Never inherit the obsolete
   // Square 35-dollar default or surface a second sample variation.
   const livePrice = isBlueLotusSquareGel ? curatedProduct.price
@@ -1176,6 +1184,8 @@ export function mergeWithCuratedProduct<T extends Record<string, any>>(liveProdu
     benefitStory: curated.shortDescription,
     tags: Array.from(new Set([...(liveProduct.tags || []), ...(curated.tags || [])])),
     ingredients: curatedProduct.ingredients,
+    ...(isBasil && liveProduct.displayImage === PREVIOUS_PINEAPPLE_BASIL
+      ? { displayImage: liveImage } : {}),
     image: liveImage,
     images: liveImages,
     imageAlt: `${curated.name} from Taste of Gratitude`,
