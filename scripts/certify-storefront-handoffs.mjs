@@ -15,6 +15,8 @@ const localPath=env.TOG_DISPOSABLE_REQUEST_DB;
 const forbidden=['VERCEL','VERCEL_ENV','TURSO_DATABASE_URL','TURSO_AUTH_TOKEN','TURSO_STAGING_AUTH_TOKEN',
   'TURSO_STAGING_DATABASE_URL','RESEND_API_KEY','SQUARE_ACCESS_TOKEN','SQUARE_PRODUCTION_ACCESS_TOKEN'];
 if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONMENT!=='sandbox' ||
+   !/^mongodb:\/\/127\.0\.0\.1:27017\/tog_order_sandbox(?:\?|$)/.test(env.MONGODB_URI||'') ||
+   env.MONGO_URL!==env.MONGODB_URI || !env.GITHUB_ACTIONS ||
    !localPath || forbidden.some(key=>env[key]) || !(await realpath(localPath)).startsWith(await realpath(tmpdir())+sep) ||
    !localPath.endsWith('/requests.db') || (await realpath(localPath))!==localPath || /[?#]/.test(localPath)) {
   throw Error('Refusing browser QA outside the disposable loopback job');
@@ -80,6 +82,13 @@ try {
     await expect(page.getByRole('link',{name:'Ask about availability',exact:true}).first()).toHaveAttribute('href',/product=kissed-by-gods/);
     await check(page);
     menu=await changeWeeklyPublication(db,menu.id,menu.updatedAt,'unpublish',products,'disposable-operator');
+    console.log('QA viewport',width,'checking unsupported sizes and fulfillment');
+    await go(page,'/order-request?product=kissed-by-gods&size=16oz&variationId=VSZHBA37GKBBUNT5ESKGGBW2');
+    await expect(page.getByText(/incomplete or conflicting details/)).toBeVisible();
+    await expect(page.getByRole('button',{name:/Send my order details/})).toHaveCount(0);
+    await go(page,'/order-request?product=kissed-by-gods');
+    await expect(page.getByRole('link',{name:'View market options'}).first()).toHaveAttribute('href',/preorder.*product=kissed-by-gods/);
+    await check(page);
     console.log('QA viewport',width,'testing delivery request and receipt');
     await go(page,'/order-request?product=herbal-vibe&fulfillment=delivery');
     const form=page.locator('form').filter({has:page.getByLabel('Quantity of Herbal Vibe')});
@@ -115,6 +124,11 @@ try {
     const saved=await submit(page,send,'/api/order-requests');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
+    assert.equal(saved.paymentStatus,'not_charged');
+    assert.equal(saved.merchandiseTotalCents,1599);
+    assert.equal(saved.items[0].variationId,'AS4OJS33FJEHZMJ5W24IJ6TV');
+    await expect(page.getByText(/1 × Herbal Vibe.*\$15\.99 each/)).toBeVisible();
+    await expect(page.getByRole('link',{name:'Check the current menu for another request'})).toHaveAttribute('href','/weekly-menu');
     const result=await db.execute({sql:'SELECT payload FROM tog_order_requests WHERE id=?',args:[saved.requestId]});
     assert.equal(result.rows.length,1);
     const row=JSON.parse(result.rows[0].payload);
@@ -149,6 +163,17 @@ try {
     assert.equal(contact.rows[0].notification_id,null);
     assert.equal(contact.rows[0].notification_status,'unavailable');
     await check(page);
+    // Simulate an unavailable receipt without ever dispatching this second message.
+    await page.route(origin+'/api/contact',r=>r.fulfill({status:503,json:{success:false}}));
+    await inquiry.locator('[name=name]').fill('Browser Fixture');
+    await inquiry.locator('[name=email]').fill(email);
+    await inquiry.locator('[name=subject]').fill('Unavailable receipt');
+    await inquiry.locator('[name=message]').fill('Do not send');
+    const retry=inquiry.getByRole('button',{name:'Send message'});
+    await position(page,retry);
+    await retry.click();
+    await expect(inquiry.getByRole('button',{name:'Receipt unconfirmed'})).toBeDisabled();
+    await expect(inquiry.getByText(/check with us by email/)).toBeVisible();
     console.log('PASS browser loopback',width,'dated menu; Herbal Vibe delivery $15.99; return; 64 oz Serenbe $47.96; both database receipts');
     await context.close();
   }

@@ -20,8 +20,9 @@ import {
 } from '@/lib/site-config';
 
 export default function ContactPage() {
-  const attempt = useRef(null);
+  const [uncertain, setUncertain] = useState(false);
   const inFlight = useRef(false);
+  const attempt = useRef(null);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -75,7 +76,7 @@ export default function ContactPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (inFlight.current) return;
+    if (inFlight.current || uncertain) return;
     inFlight.current = true;
     setIsSubmitting(true);
     setError('');
@@ -89,16 +90,22 @@ export default function ContactPage() {
 
       const data = await response.json();
 
+      if (response.status >= 400 && response.status < 500) {
+        setError(data.error || 'Check your details and try again.');
+        return;
+      }
       if (!response.ok || !data.success || !data.id) {
         throw new Error(data.error || 'We couldn’t send your message. Please try again.');
       }
       
       setReference(data.id.slice(-12));
-      toast.success('Message saved. Thanks for reaching out.');
       attempt.current = null;
+      toast.success('Message saved. Thanks for reaching out.');
       setFormData({ name: '', email: '', subject: '', message: '' });
-    } catch (err) {
-      setError(err.message || 'We couldn’t send your message. Please try again or email us.');
+    } catch {
+      setUncertain(true);
+      setError('We couldn’t confirm receipt. Please check with us by email before resending this message.');
+
     } finally {
       inFlight.current = false;
       setIsSubmitting(false);
@@ -248,11 +255,11 @@ export default function ContactPage() {
 
               <Button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || uncertain}
                 className="w-full bg-emerald-800 hover:bg-emerald-900 text-white"
                 size="lg"
               >
-                {isSubmitting ? 'Sending…' : 'Send message'}
+                {uncertain ? 'Receipt unconfirmed' : isSubmitting ? 'Sending…' : 'Send message'}
               </Button>
             </form>
           </CardContent>
