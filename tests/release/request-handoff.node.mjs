@@ -66,6 +66,10 @@ test('unknown, contradictory and unverified inventory fail closed', () => {
     assert.equal(canSelectOrderVariant({ ...ready, ...partial }), false, JSON.stringify(partial));
   }
   assert.equal(hasPositiveCheckoutStock({ ...ready, stock: '2' }), true);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 0, inventoryVerified: true }] }), false);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 2, inventoryVerified: false }] }), false);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 2, inventoryVerified: true, soldOut: true }] }), false);
+  assert.equal(hasPositiveCheckoutStock({ ...ready, variations: [{ stock: 2, inventoryVerified: true }] }), true);
 });
 
 test('market preorder links carry the product slug through URL encoding', () => {
