@@ -32,6 +32,7 @@ import BundleSuggestions from "@/components/preorder/BundleSuggestions";
 import { nextPreorderPickup } from "@/lib/preorder/market-schedule";
 import { isMarketPreorderPermitted } from "@/lib/preorder/eligibility";
 import { track } from "@/utils/analytics";
+import { marketContactHref } from '@/lib/request-handoff.mjs';
 
 // Day-of-week labels
 const DAY_LABELS: Record<number, string> = {
@@ -919,7 +920,7 @@ function PreorderPageContent() {
             <div className="text-center py-20 px-4">
               <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
               <p className="text-gray-600">No products are available to reserve online right now.</p>
-              <Link href="/contact?request=market-preorder" className="mt-3 inline-block font-semibold text-emerald-800 underline">Ask us about market availability</Link>
+              <Link href={marketContactHref(sourceProduct, selectedMarket?.id)} className="mt-3 inline-block font-semibold text-emerald-800 underline">Ask us about market availability</Link>
               <div className="mt-6 text-left max-w-md mx-auto">
                 <RetentionForm
                   intent="weekly_menu_email"
