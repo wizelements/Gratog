@@ -4,6 +4,7 @@ import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
+import { initialRequestFulfillment } from '@/lib/request-handoff.mjs';
 
 const MENU = [
   {slug:'calm-waters',name:'Calm Waters',price:11.99},
@@ -28,7 +29,7 @@ function Form() {
     :requested==='herbal-vibes'?'herbal-vibe':requested;
   const [quantities,setQuantities]=useState<Record<string,number>>(
     MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
-  const [method,setMethod]=useState<Method>('pickup');
+  const [method,setMethod]=useState<Method>(()=>initialRequestFulfillment(query.get('fulfillment')) as Method);
   const [name,setName]=useState('');
   const [email,setEmail]=useState('');
   const [phone,setPhone]=useState('');
