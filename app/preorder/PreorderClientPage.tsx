@@ -503,6 +503,7 @@ function PreorderPageContent() {
       toast.error('This product cannot be reserved. Refresh the menu and try again.');
       return;
     }
+    if (delta > 0) setProductReferenceUnconfirmed(false);
     setCart(prev => {
       const next = Math.max(0, Math.min(99, (prev[id] || 0) + delta));
       if (next === 0) {
