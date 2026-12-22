@@ -283,6 +283,15 @@ export default function PreorderPage() {
   );
 }
 
+function ProductReferenceNotice() {
+  return (
+    <div role="status" className="mx-4 mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+      <p className="font-semibold">We could not confirm the flavor from your link.</p>
+      <p>No item was added from that link. You can choose from the available products or contact us with questions.</p>
+    </div>
+  );
+}
+
 function PreorderPageContent() {
   const searchParams = useSearchParams();
   const marketId = searchParams.get("market");
@@ -300,6 +309,7 @@ function PreorderPageContent() {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [customer, setCustomer] = useState({ name: "", phone: "", email: "" });
   const [cartReady, setCartReady] = useState(false);
+  const [productReferenceUnconfirmed, setProductReferenceUnconfirmed] = useState(false);
   const submittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [waitlistAvailable, setWaitlistAvailable] = useState(false);
@@ -446,12 +456,8 @@ function PreorderPageContent() {
         preselectedProductRef.current === sourceProduct) return;
     preselectedProductRef.current = sourceProduct;
     const found = resolvePreorderProductReference(sourceProduct, products);
-    if (!found) {
-      toast.message('We could not confirm that flavor for preorder.', {
-        description: 'Browse the other available items or ask us about the next batch.',
-      });
-      return;
-    }
+    setProductReferenceUnconfirmed(!found);
+    if (!found) return;
     setCart(current => current[found.id] ? current : { ...current, [found.id]: 1 });
   }, [sourceProduct, cartReady, loadingProducts, products]);
 
@@ -772,6 +778,7 @@ function PreorderPageContent() {
             <p className="text-gray-600 mt-2">Samples are for discovery at the booth. Preorders reserve what you already know you want.</p>
           </div>
 
+          {productReferenceUnconfirmed && <ProductReferenceNotice />}
           <div className="space-y-4">
             {marketsLoading ? (
               [1, 2, 3].map(i => (
@@ -881,6 +888,7 @@ function PreorderPageContent() {
 
         {/* Products */}
         <div className="py-4">
+          {productReferenceUnconfirmed && <ProductReferenceNotice />}
           {selectedMarket && (
             <div className="mx-4 mb-4 rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
