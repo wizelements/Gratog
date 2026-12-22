@@ -3,6 +3,7 @@ import { connectToDatabase } from '@/lib/db-optimized';
 import { UNIFIED_PRODUCTS_COLLECTION } from '@/lib/product-sync-engine';
 import ProductDetailClient from './ProductDetailClient';
 import { sanitizePublicProductCopy } from '@/lib/public-product-copy';
+import { isArchivedProduct } from '@/lib/request-handoff.mjs';
 import {
   getProductBySlugOrId,
   mergeWithCuratedProduct,
@@ -12,15 +13,6 @@ import {
 function buildSlugFilter(slug) {
   // Exact indexed lookups avoid interpreting user-provided slugs as regexes.
   return { $or: [{ slug: String(slug) }, { id: String(slug) }] };
-}
-
-function isArchivedProduct(product) {
-  return Boolean(
-    product?.squareIsArchived === true ||
-    product?.isArchived === true ||
-    product?.is_archived === true ||
-    String(product?.seoTitle || '').trim().toLowerCase() === 'archived product'
-  );
 }
 
 async function findProductBySlug(db, slug) {
@@ -115,6 +107,7 @@ function serializeProductForClient(sourceProduct) {
     variationId: product.variationId,
     squareVariationId: product.squareVariationId,
     squareData: product.squareData?.variationId ? { variationId: product.squareData.variationId } : undefined,
+    isArchived: isArchivedProduct(product),
     checkoutReady: isArchivedProduct(product) ? false : product.checkoutReady,
     checkoutUnavailableReason: isArchivedProduct(product)
       ? 'This archived item is not available to order.'
@@ -243,3 +236,4 @@ export default async function ProductPage({ params }) {
 
 // Force dynamic rendering - fetch products at request time
 export const revalidate = 0;
+
