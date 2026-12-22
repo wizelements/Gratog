@@ -77,7 +77,7 @@ export default async function MarketQrPage({ params }: PageProps) {
         <section id="bottled-menu" aria-labelledby="bottled-heading" className="scroll-mt-5">
           <h2 id="bottled-heading" className="text-2xl font-bold">Bottled drinks & sea moss</h2>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            Ask about current batches, prices and ingredients before ordering.
+            Please confirm the full ingredient list with us before ordering, especially if you have allergies.
           </p>
           {groups.map(group => (
             <section key={group.id} aria-label={group.title} className="mt-7">
