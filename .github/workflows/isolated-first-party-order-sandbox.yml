@@ -9,6 +9,11 @@ on:
     branches: [main]
     paths:
       - 'scripts/certify-local-order-sandbox.mjs'
+      - 'scripts/certify-disposable-request-browser.mjs'
+      - 'app/weekly-menu/page.tsx'
+      - 'app/order-request/page.tsx'
+      - 'app/contact/page.js'
+      - 'lib/menus/**'
       - 'app/api/preorder-requests/route.ts'
       - 'app/api/order-requests/route.ts'
       - 'lib/commerce/nonmarket-order-request.ts'
@@ -76,6 +81,7 @@ jobs:
           fi
           node scripts/certify-local-order-sandbox.mjs
           npx vitest run tests/integration/market-reservation-mongo.test.ts --reporter=verbose
+          node scripts/certify-disposable-request-browser.mjs
       - name: Archive isolated sandbox results
         if: always()
         uses: actions/upload-artifact@v4
