@@ -15,6 +15,7 @@ import Script from 'next/script';
 import ProductVisual from '@/components/ProductVisual';
 import { getTrustedProductImages } from '@/lib/product-visual';
 import { track } from '@/utils/analytics';
+import { PUBLIC_PRODUCT_COPY_FALLBACK } from '@/lib/public-product-copy';
 import RetentionForm from '@/components/RetentionForm';
 import { getActiveProducts, getProductBySlugOrId } from '@/data/products';
 
@@ -576,7 +577,7 @@ export default function ProductDetailClient({ product, slug }) {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-gray-600">Small-batch sea moss product with simple ingredients.</p>
+                    <p className="text-gray-600">{PUBLIC_PRODUCT_COPY_FALLBACK}</p>
                   )}
                   <div className="mt-6 rounded-xl bg-stone-50 p-4 text-sm text-stone-700">
                     <p className="font-semibold text-stone-950">Allergens & sensitivities</p>
