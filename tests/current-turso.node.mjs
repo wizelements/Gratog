@@ -209,3 +209,67 @@ test('only complete New York weeks can be published, including each daylight sav
   assert.equal(isValidWeeklyWindow('2026-03-02T05:00:00.000Z','2026-03-09T03:59:59.999Z'),true);
   assert.equal(isValidWeeklyWindow('2026-10-26T04:00:00.000Z','2026-11-02T04:59:59.999Z'),true);
 });
+
+test('explicit retirement overrides stale active flags without turning order rules into a menu filter', () => {
+  for (const id of ['black-minerals','peach-lemonade','healing-harmony-gel','soursop-spice-sea-moss-gel']) {
+    const product = { id, slug: id, category:'lemonades', weeklyStatus:'active', inventoryStatus:'in_stock' };
+    assert.deepEqual(mapWeeklyProductRefs([id],[product]).issues, ['retired:'+id]);
+  }
+  const newFlavor = {id:'future-flavor',name:'New flavor', inventoryStatus:'sold_out'};
+  assert.equal(mapWeeklyProductRefs(['future-flavor'],[newFlavor]).status, 'mapped');
+  assert.deepEqual(mapWeeklyProductRefs(['future-flavor'],[{...newFlavor,name:'Black Minerals'}]).issues, ['retired:future-flavor']);
+});
+
+test('a replacement, duplicate, deleted or wrong-parent variation cannot supply a verified price or count', () => {
+  const refs = {drink:{itemId:'parent',itemName:'Drink',variations:{base:'16oz'}}};
+  const option = {id:'base',presentAtAllLocations:true,itemVariationData:{name:'16oz',itemId:'parent',
+    priceMoney:{currency:'USD',amount:1199n}}};
+  const item = {id:'parent',presentAtAllLocations:true,itemData:{name:'Drink',variations:[option]}};
+  const counts = new Map([['base',{countStatus:'reported',quantity:7}]]);
+  const detect = items => diagnoseWeeklyProducts([{slug:'drink',name:'Drink'}],items,'loc',()=>1199,refs,counts)[0];
+  const valid = detect([item]);
+  assert.equal(valid.observedCents,1199);
+  assert.equal(valid.variations[0].quantity,7);
+  for (const bad of [
+    {...option,id:'new'}, {...option,isDeleted:true}, {...option,is_deleted:true},
+    {...option,itemVariationData:{...option.itemVariationData,itemId:'wrong'}},
+    {...option,itemVariationData:{...option.itemVariationData,name:'Regular'}},
+  ]) {
+    const result = detect([{...item,itemData:{name:'Drink',variations:[bad]}}]);
+    assert.equal(result.price,'unverified');
+    assert.equal(result.variations[0].quantity,null);
+    assert.deepEqual(result.missingVariations,['base']);
+  }
+  const twice = detect([item,{id:'other',itemData:{name:'Another',variations:[option]}}]);
+  assert.equal(twice.observedCents,null);
+  assert.equal(twice.variations[0].quantity,null);
+  assert.match(twice.issues.join(' '),/Duplicate Square variation base/);
+  const alias = detect([item,{id:'other',itemData:{name:' drink ',variations:[]}}]);
+  assert.equal(alias.mapping,'ambiguous');
+  assert.equal(alias.observedCents,null);
+  assert.equal(alias.variations[0].quantity,null);
+  assert.equal(detect([{...item,presentAtAllLocations:false}]).variations[0].quantity,null);
+});
+
+test('Square location price and tracking overrides are separate from physical stock and eligibility', () => {
+  const refs={drink:{itemId:'parent',itemName:'Drink',variations:{base:'Regular'}}};
+  const counts=new Map([['base',{countStatus:'reported',quantity:7}]]);
+  const detect=(location_overrides,amount=1199)=>diagnoseWeeklyProducts([{slug:'drink',name:'Drink'}],[
+    {id:'parent',present_at_all_locations:true,item_data:{name:'Drink',variations:[
+      {id:'base',present_at_all_locations:true,item_variation_data:{name:'Regular',item_id:'parent',
+        price_money:{currency:'USD',amount},location_overrides}}
+    ]}}
+  ],'loc',()=>1199,refs,counts)[0];
+  const overrides=[{location_id:'different',price_money:{currency:'USD',amount:1}},
+    {location_id:'loc',price_money:{currency:'USD',amount:'1299'},track_inventory:false,sold_out:true}];
+  const result=detect(overrides);
+  assert.equal(result.observedCents,1299);
+  assert.equal(result.price,'conflict');
+  assert.equal(result.variations[0].quantity,null);
+  assert.match(result.issues.join(' '),/sold-out/);
+  assert.equal(result.purchaseEligibility,'unverified');
+  assert.equal(result.physicalStock,'unverified');
+  assert.equal(detect([{locationId:'loc',pricingType:'VARIABLE_PRICING'}]).observedCents,null);
+  assert.equal(detect([...overrides,overrides[1]]).observedCents,null);
+  for (const raw of [null,'',false,'0x20']) assert.equal(detect([],raw).observedCents,null);
+});

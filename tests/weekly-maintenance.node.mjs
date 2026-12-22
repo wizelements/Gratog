@@ -47,6 +47,8 @@ test('rejects stale weeks, empty or unknown products and conflicting publication
   try {
     await assert.rejects(saveWeeklyMenu(db, { ...input, linkedProducts: [] }, products, 'admin-1'), /SELECT_PRODUCTS/);
     await assert.rejects(saveWeeklyMenu(db, { ...input, linkedProducts: ['missing'] }, products, 'admin-1'), /INVALID_PRODUCT_SELECTION/);
+    const retired = { id:'peach-lemonade', slug:'peach-lemonade', weeklyStatus:'active', inventoryStatus:'in_stock' };
+    await assert.rejects(saveWeeklyMenu(db, { ...input, linkedProducts:[retired.id] }, [...products, retired], 'admin-1'), /INVALID_PRODUCT_SELECTION/);
     await assert.rejects(saveWeeklyMenu(db, { ...input, marketId: 'missing-market' }, products, 'admin-1'), /MARKET_NOT_AVAILABLE/);
     const a = await saveWeeklyMenu(db, input, products, 'admin-1');
     const b = await saveWeeklyMenu(db, input, products, 'admin-1');
@@ -110,4 +112,46 @@ test('week dates use New York DST and reject unrelated day ranges', () => {
   assert.deepEqual(normalizeWeekDates('2026-12-21', '2026-12-27'), { weekStart: '2026-12-21T05:00:00.000Z', weekEnd: '2026-12-28T04:59:59.999Z' });
   assert.deepEqual(normalizeWeekDates('2026-03-02', '2026-03-08'), { weekStart: '2026-03-02T05:00:00.000Z', weekEnd: '2026-03-09T03:59:59.999Z' });
   assert.throws(() => normalizeWeekDates('2026-12-22', '2026-12-28'), /WEEK_MUST_BE_MONDAY_TO_SUNDAY/);
+});
+
+test('public archives hide unpublished drafts and edited versions while preserving approved history', async () => {
+  const { db, dir } = await setup();
+  try {
+    const privateDraft = await saveWeeklyMenu(db, { ...input, title: 'Never published' }, products, 'admin-1');
+    await changeWeeklyPublication(db, privateDraft.id, privateDraft.updatedAt, 'archive', products, 'admin-1', now);
+    assert.deepEqual(await publicMenus(db, products, [], true, now), []);
+    const draft = await saveWeeklyMenu(db, input, products, 'admin-1');
+    const published = await changeWeeklyPublication(db, draft.id, draft.updatedAt, 'publish', products, 'admin-1', now);
+    const inactive = await changeWeeklyPublication(db, draft.id, published.updatedAt, 'unpublish', products, 'admin-1', now);
+    const archived = await changeWeeklyPublication(db, draft.id, inactive.updatedAt, 'archive', products, 'admin-1', now);
+    const history = await publicMenus(db, products, [], true, now);
+    assert.deepEqual(history.map(entry => entry.id), [draft.id]);
+    assert.equal(history[0].isArchived, true);
+    assert.deepEqual(await publicMenus(db, products, [], false, now), []);
+    await assert.rejects(saveWeeklyMenu(db, input, products, 'admin-1', draft.id, archived.updatedAt), /RESTORE_BEFORE_EDIT/);
+    const restored = await changeWeeklyPublication(db, draft.id, archived.updatedAt, 'restore', products, 'admin-1', now);
+    const edited = await saveWeeklyMenu(db, { ...input, linkedProducts: ['melon-rita'] }, products, 'admin-1', draft.id, restored.updatedAt);
+    await changeWeeklyPublication(db, draft.id, edited.updatedAt, 'archive', products, 'admin-1', now);
+    assert.deepEqual(await publicMenus(db, products, [], true, now), []);
+    assert.equal((await listWeeklyMenus(db)).length, 2);
+  } finally { db.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test('editable design URLs and audit data stay in the operator view', async () => {
+  const { db, dir } = await setup();
+  try {
+    const design = 'https://example.invalid/private-source';
+    const draft = await saveWeeklyMenu(db, { ...input, canvaUrl: design, printUrl:'https://example.invalid/public-file' }, products, 'admin-1');
+    const active = await changeWeeklyPublication(db, draft.id, draft.updatedAt, 'publish', products, 'admin-1', now);
+    const [published] = await publicMenus(db, products, [], false, now);
+    assert.equal(published.printUrl, 'https://example.invalid/public-file');
+    assert.equal(Object.hasOwn(published, 'canvaUrl'), false);
+    assert.equal(JSON.stringify(published).includes(design), false);
+    const hidden = await changeWeeklyPublication(db, draft.id, active.updatedAt, 'unpublish', products, 'admin-1', now);
+    await changeWeeklyPublication(db, draft.id, hidden.updatedAt, 'archive', products, 'admin-1', now);
+    const [archived] = await publicMenus(db, products, [], true, now);
+    assert.equal(JSON.stringify(archived).includes(design), false);
+    assert.equal(JSON.stringify(archived).includes('admin-1'), false);
+    assert.equal((await listWeeklyMenus(db))[0].canvaUrl, design);
+  } finally { db.close(); await rm(dir, { recursive: true, force: true }); }
 });

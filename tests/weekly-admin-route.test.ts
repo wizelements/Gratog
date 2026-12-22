@@ -12,6 +12,7 @@ vi.mock('@/lib/commerce/request-database.mjs', () => ({ requestDatabase: () => s
 import { GET as currentMenu } from '@/app/api/menus/current/route';
 import { GET as publicMenuList } from '@/app/api/menus/route';
 import { GET, POST } from '@/app/api/admin/menus/route';
+import { POST as archive } from '@/app/api/admin/menus/archive/route';
 
 let dir: string;
 const token = 'a'.repeat(64);
@@ -57,4 +58,27 @@ it('requires signed, live admin and CSRF for writes and never auto-publishes', a
   expect((await (await publicMenuList()).json()).menus).toEqual([]);
   expect((await POST(request('POST',{action:'publish',menuId:draft.id,expectedUpdatedAt:draft.updatedAt}))).status).toBe(409);
   expect((await POST(request('POST',[]))).status).toBe(422);
+});
+
+it('legacy archive accepts only a signed current operator, CSRF and one matching draft version', async () => {
+  state.signed = false;
+  state.active = false;
+  expect((await archive(request('POST', {}))).status).toBe(401);
+  state.signed = true;
+  expect((await archive(request('POST', {}))).status).toBe(401);
+  state.active = true;
+  expect((await archive(request('POST', {}, false))).status).toBe(403);
+  expect((await archive(request('POST', {}))).status).toBe(409);
+  const created = await POST(request('POST', { ...base, title:'Working copy', canvaUrl:'https://example.invalid/source' }));
+  const draft = (await created.json()).menu;
+  const identity = { menuId:draft.id, expectedUpdatedAt:draft.updatedAt };
+  expect((await archive(request('POST', { ...identity, expectedUpdatedAt:'stale' }))).status).toBe(409);
+  const archived = await archive(request('POST', identity));
+  expect(archived.status).toBe(200);
+  expect((await archived.json()).menu.isArchived).toBe(true);
+  expect((await archive(request('POST', identity))).status).toBe(409);
+  expect((await (await publicMenuList()).json()).menus).toEqual([]);
+  const saved = (await (await GET(request('GET'))).json()).menus.find((row:any) => row.id === draft.id);
+  expect(saved.canvaUrl).toBe('https://example.invalid/source');
+  expect(saved.isArchived).toBe(true);
 });

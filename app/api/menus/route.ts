@@ -16,8 +16,8 @@ const NO_STORE_HEADERS = {
 
 /**
  * GET /api/menus
- * Public: list current and intentionally archived menus.
- * Inactive, unarchived menus remain private admin drafts.
+ * List current and previously published, unchanged archived menus.
+ * A draft stays private even if the owner archives it.
  */
 export async function GET() {
   try {

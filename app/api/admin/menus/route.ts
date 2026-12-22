@@ -25,11 +25,11 @@ async function authorize(request: NextRequest, mutation = false) {
   }
   return { db, actor: String(admin.id) };
 }
-async function input(request: NextRequest) {
+async function input(request: NextRequest, versionRequired = false) {
   let body;
   try { body=await request.json(); } catch { throw new WeeklyMenuError('INVALID_JSON',400); }
   if (!body || typeof body!=='object' || Array.isArray(body)) throw new WeeklyMenuError('INVALID_MENU',422);
-  if ((request.method!=='POST' || body.action) && (typeof body.menuId!=='string' || !body.menuId.trim() ||
+  if ((versionRequired || body.action) && (typeof body.menuId!=='string' || !body.menuId.trim() ||
       typeof body.expectedUpdatedAt!=='string' || !body.expectedUpdatedAt)) throw new WeeklyMenuError('MENU_VERSION_REQUIRED',409);
   return body;
 }
@@ -65,7 +65,7 @@ export async function PUT(request: NextRequest) {
   try {
     const context = await authorize(request, true);
     if (!context) return fail('Not authenticated', 401);
-    const body = await input(request);
+    const body = await input(request, true);
     const menu = await saveWeeklyMenu(context.db, body, PRODUCTS, context.actor, body.menuId, body.expectedUpdatedAt);
     return NextResponse.json({ success: true, menu }, { headers });
   } catch (error) { return errorResponse(error); }
@@ -74,7 +74,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const context = await authorize(request, true);
     if (!context) return fail('Not authenticated', 401);
-    const body = await input(request);
+    const body = await input(request, true);
     const menu = await changeWeeklyPublication(context.db, body.menuId, body.expectedUpdatedAt, 'archive', PRODUCTS, context.actor);
     return NextResponse.json({ success: true, menu, message: 'Menu archived; history preserved.' }, { headers });
   } catch (error) { return errorResponse(error); }

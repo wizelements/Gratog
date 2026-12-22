@@ -45,6 +45,9 @@ import type { AdminMenu } from '@/lib/menus/types';
 import type { CreateMenuFormInput } from '@/lib/menus/schema';
 import type { AdminMarket } from '@/lib/markets/types';
 import { PRODUCTS } from '@/data/products';
+import { unavailableWeeklyReason } from '@/lib/menus/current-turso.mjs';
+
+const weeklyOptions = PRODUCTS.filter(product => !unavailableWeeklyReason(product));
 
 const INITIAL_FORM_STATE: CreateMenuFormInput = {
   title: '',
@@ -107,6 +110,7 @@ export default function MenusPage() {
   const [formData, setFormData] = useState<CreateMenuFormInput>(INITIAL_FORM_STATE);
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const unavailableSelections = (formData.linkedProducts || []).filter(id => !weeklyOptions.some(p => p.id === id));
   const [diagnostics, setDiagnostics] = useState<any>(null);
   const [diagnosticError, setDiagnosticError] = useState('');
 
@@ -141,6 +145,10 @@ export default function MenusPage() {
   }, [fetchMenus, fetchDiagnostics]);
 
   const validateForm = (): boolean => {
+    if (unavailableSelections.length) {
+      toast.error('Remove unavailable products before saving the draft.');
+      return false;
+    }
     if (!formData.linkedProducts?.length) {
       toast.error('Choose at least one flavor for the menu');
       return false;
@@ -351,18 +359,19 @@ export default function MenusPage() {
           {diagnostics && <>
             <p>Menu status is {diagnostics.status}. {diagnostics.menu ? `${formatDateRange(diagnostics.menu.weekStart, diagnostics.menu.weekEnd)} (America/New_York)` : 'No dated selection is being shown as current.'}</p>
             {diagnostics.issues?.map((issue: string) => <p key={issue}>{issue}</p>)}
-            {diagnostics.status === 'active' && <p>Square catalog read: {diagnostics.squareStatus}. Physical stock and payment eligibility remain unverified.</p>}
+            {diagnostics.status === 'active' && <p>Square catalog read · {diagnostics.squareStatus}. Physical stock and payment eligibility remain unverified.</p>}
             {diagnostics.items?.map((item: any) => <div key={item.reference} className="border-t py-2">
               <p className="font-semibold">{item.name} · {item.mapping} · price {item.price}</p>
-              <p>Website {item.expectedCents === null ? 'unknown' : `$${(item.expectedCents / 100).toFixed(2)}`} · Square {item.observedCents === null ? 'unknown' : `$${(item.observedCents / 100).toFixed(2)}`}</p>
+              <p>Website price list {item.expectedCents === null ? 'unknown' : `$${(item.expectedCents / 100).toFixed(2)}`} · {item.mapping === 'candidate_only' ? 'Unconfirmed Square candidate' : 'Square'} {item.observedCents === null ? 'unknown' : `$${(item.observedCents / 100).toFixed(2)}`}</p>
+              {item.issues?.map((issue:string) => <p key={issue} className="break-words text-amber-800">{issue}</p>)}
               <p>Square Online on Dec 22, 2026 · {item.listingOnDec22 || 'unverified'} · current channel {item.onlineVisibility}</p>
-              {item.candidates.map((candidate: any) => <p className="break-words" key={candidate.id}>Square {candidate.id} · location {candidate.location}{candidate.archived ? ', archived' : ''}</p>)}
-              {item.variations?.map((option: any) => <p key={option.id} className="break-words text-xs">
+              {item.candidates.map((candidate: any, index: number) => <p className="break-words" key={candidate.id+'-'+index}>{candidate.name} · Square {candidate.id} · location {candidate.location}{candidate.archived ? ', archived' : ''}</p>)}
+              {item.variations?.map((option: any, index: number) => <p key={option.id+'-'+index} className="break-words text-xs">
                 {option.label} · {option.id} · {option.mapping} · {option.location} · Square {option.countStatus}
                 {option.countStatus==='reported' ? ' '+option.quantity : ''}{option.calculatedAt?' as of '+option.calculatedAt:''}
               </p>)}
               {item.missingVariations?.map((id:string)=><p key={id} className="text-amber-800">Check missing or mismatched variation {id}</p>)}
-              <p>Website · {item.website} · Request only · Physical stock {item.physicalStock}</p>
+              <p>Website · {item.website} · Physical stock {item.physicalStock} · Purchase eligibility {item.purchaseEligibility}</p>
             </div>)}
           </>}
           <Button type="button" variant="outline" size="sm" onClick={fetchDiagnostics}>Refresh checks</Button>
@@ -480,7 +489,7 @@ export default function MenusPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => handleOpenEdit(menu)}
-                    disabled={menu.isActive}
+                    disabled={menu.isActive || menu.isArchived}
                   >
                     <Edit className="h-4 w-4 mr-1" />
                     Edit
@@ -704,8 +713,17 @@ export default function MenusPage() {
             <fieldset className="space-y-2 rounded-lg border p-4">
               <legend className="px-1 font-semibold">Choose this week’s flavors</legend>
               <p className="text-sm text-muted-foreground">Selection controls the menu only. It does not set physical stock or enable payment.</p>
+              {unavailableSelections.map(id => {
+                const old = PRODUCTS.find(p => p.id === id);
+                return <p className="break-words text-amber-800" key={id}>
+                  {old?.name || id} · {old ? unavailableWeeklyReason(old) : 'missing product'}
+                  <Button type="button" variant="link" onClick={() => setFormData(previous => ({
+                    ...previous, linkedProducts:(previous.linkedProducts || []).filter(ref => ref !== id),
+                  }))}>Remove from draft</Button>
+                </p>;
+              })}
               <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
-                {PRODUCTS.filter(product => product.category !== 'inactive' && product.weeklyStatus !== 'inactive' && product.inventoryStatus !== 'inactive').map(product => (
+                {weeklyOptions.map(product => (
                   <label key={product.id} className="flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={(formData.linkedProducts || []).includes(product.id)}
                       onChange={event => setFormData(previous => ({ ...previous, linkedProducts: event.target.checked
@@ -750,7 +768,7 @@ export default function MenusPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive Menu</AlertDialogTitle>
             <AlertDialogDescription>
-              Archive &quot;{menuToDelete?.title}&quot;? Its history will be preserved, and you can restore it to draft later.
+              Archive &quot;{menuToDelete?.title}&quot;? Its history will be preserved. Only previously published content can appear in the public archive. You can restore the menu to a draft later.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
