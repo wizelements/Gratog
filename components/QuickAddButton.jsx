@@ -8,13 +8,13 @@ import { toast } from 'sonner';
 import { addToCart } from '@/lib/cart-engine';
 import { getAddToCartLabel, getAddedToCartMessage } from '@/lib/purchase-status';
 import { findUnapprovedCurrentMenuItem } from '@/lib/order-admission';
-import { hasPositiveCheckoutStock, isArchivedProduct } from '@/lib/request-handoff.mjs';
+import { hasPositiveCheckoutStock, isArchivedProduct, withMarketQuote } from '@/lib/request-handoff.mjs';
 
 /**
  * ⚡ Quick Add Button - Enhanced with global loading states
  * 🎯 UX IMPROVEMENTS: Global toast feedback, prevents double-click, cart animation
  */
-export default function QuickAddButton({ product, selectedVariant, variant = 'default', className = '' }) {
+export default function QuickAddButton({ product, selectedVariant, displayedOffer, variant = 'default', className = '' }) {
   const [isAdding, setIsAdding] = useState(false);
   const [added, setAdded] = useState(false);
 
@@ -102,7 +102,8 @@ export default function QuickAddButton({ product, selectedVariant, variant = 'de
 
   if (requiresMarketPickup) {
     const productKey = product?.slug || product?.curatedProductId || product?.id || '';
-    const href = `/preorder?product=${encodeURIComponent(productKey)}&utm_source=homepage_product`;
+    const href = withMarketQuote(`/preorder?product=${encodeURIComponent(productKey)}&utm_source=homepage_product`,
+      displayedOffer?.price, displayedOffer?.size);
     return (
       <Button asChild variant={variant} className={`relative ${className}`}>
         <Link href={href}>View market options</Link>

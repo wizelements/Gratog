@@ -36,14 +36,10 @@ export default async function WeeklyMenuLandingPage() {
       </div>
     </main>;
   }
-  const weeklyMenu = {
-    title: menu.title,
-    marketSlug: menu.marketSlug || undefined,
-    weekStart: menu.weekStart,
-    weekEnd: menu.weekEnd,
-    dateRange: formatWeekRange(menu.weekStart, menu.weekEnd),
-    preorderLanguage: 'Explore the selected flavors and ask us to confirm availability before ordering.',
-    pickupLanguage: 'We’ll confirm the pickup options and price for your request.',
-  };
-  return <WeeklyMenuPage markets={markets} weeklyProducts={mapped.products} weeklyMenu={weeklyMenu} />;
+  return <WeeklyMenuPage
+    markets={markets.map(({id,name,shortName}) => ({ id, name, shortName }))}
+    weeklyProducts={mapped.products}
+    title={menu.title}
+    dateRange={formatWeekRange(menu.weekStart, menu.weekEnd)}
+  />;
 }

@@ -40,8 +40,6 @@ const ORDERING_STEPS = [
 
 function availabilityLabel(product) {
   if (product.soldOut || product.inventoryStatus === 'sold_out') return 'Sold out';
-  if (product.inventoryStatus === 'limited' || product.weeklyStatus === 'limited') return 'Small batch';
-  if (product.preorderOnly || product.isPreorder) return 'Ask about pickup';
   return 'Check availability';
 }
 
@@ -68,7 +66,7 @@ function ProductMarketCard({ product, commerceProduct = null, priority = false }
             sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 31vw"
           />
           <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-emerald-900 shadow-sm">
-            {availabilityLabel(storefrontProduct || product)}
+            {availabilityLabel(product)}
           </span>
         </div>
       </Link>
@@ -90,6 +88,7 @@ function ProductMarketCard({ product, commerceProduct = null, priority = false }
         <p className="mt-3 text-sm leading-6 text-stone-600">{product.shortDescription}</p>
         <div className="mt-auto pt-5">
           <QuickAddButton
+            displayedOffer={{ price: displayPrice, size: displaySize }}
             product={storefrontProduct}
             selectedVariant={storefrontProduct?.variations?.[0]}
             className="h-11 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800"
@@ -137,14 +136,14 @@ export default function HomePageClient({
               Fresh favorites. No market trip needed.
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90 sm:text-xl">
-              Fresh lemonades, juices, and sea moss, made in small batches in Atlanta. Order for pickup or ask about local delivery—or visit us at Serenbe.
+              Fresh lemonades, juices, and sea moss, made in small batches in Atlanta. Ask about local delivery or pickup, including our next visit to Serenbe.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Button asChild className="h-14 rounded-full bg-white px-8 text-base font-bold text-emerald-950 hover:bg-emerald-50">
                 <Link href="/order-request">Start an order <ArrowRight className="ml-2 inline h-5 w-5" aria-hidden="true" /></Link>
               </Button>
               <Button asChild variant="outline" className="h-14 rounded-full border-white/30 bg-transparent px-8 text-base font-bold text-white hover:bg-white/10 hover:text-white">
-                <Link href="/markets">Visit us at Serenbe</Link>
+                <Link href="/markets">Ask about Serenbe</Link>
               </Button>
             </div>
             <p className="mt-4 text-sm leading-6 text-emerald-50/80">
@@ -169,8 +168,8 @@ export default function HomePageClient({
               </div>
               <div className="rounded-2xl border border-stone-200 bg-white p-4">
                 <p className="flex items-center gap-2 font-semibold"><Store className="h-5 w-5" aria-hidden="true" /> Prefer a market?</p>
-                <p className="mt-1 text-sm text-stone-700">Stop by the booth or arrange pickup for a confirmed market preorder.</p>
-                <Link href="/weekly-menu" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Check this week’s menu</Link>
+                <p className="mt-1 text-sm text-stone-700">Confirm the market date and meeting point with us before you travel.</p>
+                <Link href="/weekly-menu" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Check the weekly menu</Link>
               </div>
             </div>
           </div>
@@ -232,7 +231,7 @@ export default function HomePageClient({
           <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-700">Market pickup</p>
-              <h2 className="mt-2 text-3xl font-semibold sm:text-4xl">See where we’ll be.</h2>
+              <h2 className="mt-2 text-3xl font-semibold sm:text-4xl">Planning a market visit?</h2>
             </div>
             <Button asChild variant="outline" className="h-12 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
               <Link href="/markets">Full market details</Link>
@@ -243,16 +242,16 @@ export default function HomePageClient({
               <article key={market.id} className="rounded-[1.5rem] border border-emerald-900/10 bg-white p-6 shadow-sm">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">{market.pickupDays}</p>
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">By confirmation</p>
                     <h3 className="mt-2 text-2xl font-semibold">{market.name}</h3>
-                    <p className="mt-2 text-sm leading-6 text-stone-600">{market.description}</p>
+                    <p className="mt-2 text-sm leading-6 text-stone-600">Ask us for the next pickup date, time and meeting point.</p>
                   </div>
                   <Store className="h-8 w-8 text-emerald-700" aria-hidden="true" />
                 </div>
                 <div className="mt-5 grid gap-3 text-sm text-stone-700 sm:grid-cols-2">
                   <p className="rounded-2xl bg-stone-50 p-3">
                     <Clock className="mr-2 inline h-4 w-4 text-emerald-700" aria-hidden="true" />
-                    {market.hours}
+                    Confirm time
                   </p>
                   <p className="rounded-2xl bg-stone-50 p-3">
                     <MapPin className="mr-2 inline h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -261,7 +260,7 @@ export default function HomePageClient({
                 </div>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <Button asChild className="h-11 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
-                    <Link href="/weekly-menu">Preorder for pickup</Link>
+                    <Link href="/weekly-menu">Weekly menu</Link>
                   </Button>
                   <Button asChild variant="outline" className="h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
                     <Link href={`/markets#${market.id}`}>Market details</Link>

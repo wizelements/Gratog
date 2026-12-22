@@ -1,8 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requestDatabase } from '@/lib/commerce/request-database.mjs';
-import { PRODUCTS } from '@/data/products';
-import { getActiveMarketPickups } from '@/data/markets';
-import { publicMenus } from '@/lib/menus/published-menus.mjs';
+import { readPublicSelection } from '@/lib/menus/read-public-selection';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,7 +18,7 @@ const NO_STORE_HEADERS = {
  */
 export async function GET() {
   try {
-    const menus = await publicMenus(requestDatabase(), PRODUCTS, getActiveMarketPickups(), true);
+    const menus = await readPublicSelection(true);
 
     return NextResponse.json(
       {

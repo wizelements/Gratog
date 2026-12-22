@@ -23,7 +23,7 @@ describe('personal ordering vs market preorder clarity', () => {
     const form = source('components/checkout/PickupForm.tsx');
     const checkout = source('components/checkout/CheckoutRoot.tsx');
     expect(nav).toContain("label: 'Order for Yourself'");
-    expect(nav).toContain("label: 'Market Preorders'");
+    expect(nav).toContain("label: 'Weekly Menu'");
     expect(tabs).toContain('Your cart includes items available for market pickup only.');
     expect(form).toContain('Request a Monday 12–5 PM pickup in the Browns Mill area.');
     expect(form).toContain('The exact location and time will be confirmed by our team before you pay.');

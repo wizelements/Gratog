@@ -3,7 +3,7 @@ export const revalidate = 300; // Revalidate every 5 minutes
 
 export const metadata = {
   title: 'Taste of Gratitude | Fresh Georgia Drinks & Sea Moss',
-  description: 'Small-batch lemonades, juices, and sea moss made with care in Atlanta. Visit us at Serenbe or ask about Georgia pickup and delivery.',
+  description: 'Small-batch lemonades, juices, and sea moss made with care in Atlanta. Ask about Serenbe pickup or Georgia delivery.',
   keywords: [
     'small-batch sea moss Atlanta',
     'Atlanta farmers market juices',
@@ -18,7 +18,7 @@ export const metadata = {
   },
   openGraph: {
     title: 'Taste of Gratitude | Fresh Drinks & Sea Moss in Atlanta',
-    description: 'Small-batch drinks and sea moss, made with gratitude. See us at Serenbe or ask about pickup and delivery in Georgia.',
+    description: 'Small-batch drinks and sea moss, made with gratitude. Ask about Serenbe pickup and delivery in Georgia.',
     url: 'https://tasteofgratitude.shop',
     siteName: 'Taste of Gratitude',
     locale: 'en_US',
@@ -27,7 +27,7 @@ export const metadata = {
   twitter: {
     card: 'summary',
     title: 'Taste of Gratitude | Fresh Drinks & Sea Moss in Atlanta',
-    description: 'Find fresh lemonades, juices, and sea moss. Visit our Serenbe booth or ask about Georgia pickup and delivery.',
+    description: 'Find fresh lemonades, juices, and sea moss. Ask about Serenbe pickup or Georgia delivery.',
   },
 };
 
