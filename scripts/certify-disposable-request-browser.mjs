@@ -53,6 +53,7 @@ try {
     const context=await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
     await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     const page=await context.newPage();
+    page.on('pageerror', error => console.log('Browser error class',error.name));
     page.setDefaultTimeout(45000);
     const email='qa-'+randomUUID()+'@example.invalid';
     console.log('QA viewport',width,'testing empty and explicitly published weeks');
@@ -75,11 +76,24 @@ try {
     await check(page);
     const send=form.getByRole('button',{name:/Send my order details/});
     await expect(send).toBeDisabled();
+    // Wait for a genuine React state transition before entering contact details.
+    // Next development mode can paint server-rendered inputs before hydration.
+    const qty=form.getByLabel('Quantity of Herbal Vibe');
+    await expect(async()=>{
+      await qty.fill('1');
+      await qty.fill('2');
+      await expect(form).toContainText('Items subtotal: $31.98',{timeout:2000});
+    }).toPass({timeout:30000});
+    await qty.fill('1');
+    await expect(form).toContainText('Items subtotal: $15.99');
     for(const [label,value] of [['Name','Browser Fixture'],['Email',email],['Street address','123 Example Street'],
       ['City','Atlanta'],['ZIP code','30315'],['Requested delivery window','12-15']]) {
       await form.getByLabel(label,{exact:true}).fill(value);
     }
+    await expect(send).toBeDisabled();
     await form.getByRole('checkbox').check();
+    await expect(form.getByRole('checkbox')).toBeChecked();
+    await expect(send).toBeEnabled();
     const saved=await submit(page,send,'/api/order-requests');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
