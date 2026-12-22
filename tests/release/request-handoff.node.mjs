@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canSelectOrderVariant, hasPositiveCheckoutStock, initialRequestFulfillment, isArchivedProduct, marketPreorderHref } from '../../lib/request-handoff.mjs';
+import { canSelectOrderVariant, hasPositiveCheckoutStock, initialRequestFulfillment, isArchivedProduct, marketPreorderHref, marketContactHref, marketContactMessage } from '../../lib/request-handoff.mjs';
 
 test('request-only and unavailable products cannot select a size that gets lost', () => {
   assert.equal(canSelectOrderVariant({checkoutReady:false,stock:10}), false);
@@ -79,14 +79,25 @@ test('market preorder links carry the product slug through URL encoding', () => 
   assert.equal(new URL(marketPreorderHref('tea & mint'), 'https://example.test').searchParams.get('product'), 'tea & mint');
 });
 
+test('the contact fallback preserves product and market without promising a reservation', () => {
+  const url = new URL(marketContactHref('kissed-by-gods', 'serenbe'), 'https://example.test');
+  assert.equal(url.searchParams.get('product'), 'kissed-by-gods');
+  assert.equal(url.searchParams.get('market'), 'serenbe');
+  assert.equal(url.searchParams.get('request'), 'market-preorder');
+  const text = marketContactMessage('Kissed by Gods', 'Serenbe Farmers Market');
+  assert.match(text, /Kissed by Gods.*Serenbe Farmers Market/);
+  assert.match(text, /confirm the details and price/);
+  assert.doesNotMatch(text, /confirmed|reserved|paid/i);
+});
+
 test('both product detail and catalog variants use the same handoff gate', () => {
   const source = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
   const detail = source('app/product/[slug]/ProductDetailClient.jsx');
   const page = source('app/product/[slug]/page.jsx');
   assert.match(detail, /const canAddToCart = canSelectOrderVariant\(product\)/);
   assert.match(detail, /marketPreorderHref\(product\?\.slug \|\| product\?\.id \|\| slug\)/);
-  assert.match(detail, /const needsOrderRequest = !checkoutReady \|\| \(!isMarketOnly && !canAddToCart\)/);
-  assert.match(detail, /needsOrderRequest \? 'Request — no charge' : 'Reserve'/);
+  assert.match(detail, /const needsOrderRequest = !isMarketOnly && !canAddToCart/);
+  assert.match(detail, /needsOrderRequest \? 'Request — no charge' : 'Market options'/);
   assert.match(detail, /\/request-a-flavor\?product=blue-lotus-gel/);
   assert.match(detail, /!isArchived && !canAddToCart && product\.variations/);
   assert.match(detail, /isArchived \? \(/);
