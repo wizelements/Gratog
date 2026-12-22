@@ -326,7 +326,7 @@ export default function ProductDetailClient({ product, slug }) {
 
             {/* Variations (only when multiple options exist or not Blue Lotus) */}
             {!isArchived && !canAddToCart && product.variations?.length > 1 && (
-              <p className="text-sm text-stone-600">Other sizes may be available. <Link href="/contact?request=product-size" className="font-semibold underline">Ask us about other sizes</Link>.</p>
+              <p className="text-sm text-stone-600">Other sizes may be available. <Link href={`/contact?request=product-size&product=${preorderSource}#send-message`} className="font-semibold underline">Ask us about other sizes</Link>.</p>
             )}
             {canAddToCart && (product.slug !== 'blue-lotus' || product.variations?.length !== 1) &&
               product.variations?.length > 0 && (

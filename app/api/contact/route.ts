@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
         subject: 'New Taste of Gratitude contact message',
         html: notificationHtml({ id, name, email, subject, message }),
         text: `Contact ref ${id}\nFrom: ${name} <${email}>\nSubject: ${subject || '(none)'}\n\n${message}`,
-        replyTo: email,
+        reply_to: email,
       });
       if (!result.error && typeof result.data?.id === 'string') providerId = result.data.id;
     }

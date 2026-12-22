@@ -1,5 +1,6 @@
 'use client';
 
+import { adminFetch } from '@/lib/admin-fetch';
 import { useCallback, useEffect, useState } from 'react';
 
 type RequestRow={
@@ -23,6 +24,7 @@ const statuses=[
 
 export default function MerchantOrderRequestsPage(){
   const [rows,setRows]=useState<RequestRow[]>([]);
+  const [cursor,setCursor]=useState('');
   const [busy,setBusy]=useState('');
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -30,21 +32,21 @@ export default function MerchantOrderRequestsPage(){
   const reload=useCallback(async()=>{
     setLoading(true);setError('');
     try{
-      const response=await fetch('/api/admin/nonmarket-order-requests',{
+      const response=await adminFetch('/api/admin/nonmarket-order-requests'+cursor,{
         credentials:'same-origin',cache:'no-store',
       });
       const data=await response.json().catch(()=>({}));
       if(!response.ok||!data.success)throw new Error('Sign in with order-view permissions to access this inbox.');
       setRows(data.requests||[]);
-    }catch(e){setError(e instanceof Error?e.message:'Order queue unavailable.');}
+    }catch(e){setRows([]);setError(e instanceof Error?e.message:'Order queue unavailable.');}
     finally{setLoading(false);}
-  },[]);
+  },[cursor]);
   useEffect(()=>{void reload();},[reload]);
 
   async function setStatus(requestId:string,status:string){
     setBusy(requestId);setError('');
     try{
-      const response=await fetch('/api/admin/nonmarket-order-requests',{
+      const response=await adminFetch('/api/admin/nonmarket-order-requests',{
         method:'PATCH',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId,status}),
@@ -60,7 +62,7 @@ export default function MerchantOrderRequestsPage(){
       <p className="text-xs font-semibold uppercase tracking-widest text-emerald-800">Taste of Gratitude Admin</p>
       <h1 className="mt-2 text-3xl font-bold">Customer order requests</h1>
       <p className="mt-3 text-sm leading-6 text-stone-700">
-        These are unpaid, unreserved website requests—not orders in production.
+        These saved requests are unpaid and unreserved. Older records from the previous inbox are separate.
         Confirm real bottles, current batch capacity, customer fulfillment details,
         eligible shipping and every fee before offering a Square payment link.
         Follow up through your Square Messages inbox after a customer-initiated conversation
@@ -69,6 +71,13 @@ export default function MerchantOrderRequestsPage(){
       <button type="button" onClick={()=>void reload()} className="mt-4 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white">Refresh requests</button>
     </header>
     {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">{error}</p>}
+    {!loading&&<nav aria-label="Request pages" className="flex gap-4">
+      {cursor&&<button type="button" onClick={()=>setCursor('')} className="underline">Latest requests</button>}
+      {rows.length===75&&<button type="button" className="underline" onClick={()=>{
+        const row=rows[rows.length-1];
+        setCursor('?beforeAt='+Date.parse(row.createdAt)+'&beforeId='+encodeURIComponent(row._id));
+      }}>Older requests</button>}
+    </nav>}
     {loading?<p role="status" className="text-sm">Loading secure customer requests…</p>:
       !rows.length?<p className="rounded-xl border border-stone-200 bg-white p-6 text-sm">No active requests found.</p>:
       <section className="space-y-4" aria-label="Unpaid customer requests">

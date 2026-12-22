@@ -39,7 +39,7 @@ test('durable inquiry persists Serenbe and flavor, and retries do not duplicate 
     await assert.rejects(listContactMessages(db, 100, { at: 1, id: "' OR 1=1 --" }), /CONTACT_CURSOR_INVALID/);
   } finally {
     db.close();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
   }
 });
 

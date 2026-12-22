@@ -28,7 +28,7 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'contact-route-test-'));
   state.db = createClient({ url: `file:${join(dir, 'contact.db')}` });
 });
-afterAll(async () => { vi.unstubAllEnvs(); state.db.close(); await rm(dir, { recursive: true, force: true }); });
+afterAll(async () => { vi.unstubAllEnvs(); state.db.close(); await rm(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 }); });
 beforeEach(() => { state.authorized = false; state.verified = false; state.send.mockReset(); vi.stubEnv('RESEND_API_KEY', 'test-key'); });
 
 const valid = { requestId: '416c0a62-68ee-49a9-a5a7-34c58c2a2a91', name: 'Test', email: 'test@example.invalid', subject: 'Market', message: 'Gracious Roots at Serenbe?' };

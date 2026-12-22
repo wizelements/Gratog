@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
     if ((at === null) !== (id === null) || (at !== null && (!/^\d+$/.test(at) || !Number.isSafeInteger(Number(at)) || !/^[0-9a-f-]{36}$/i.test(id || '')))) {
       return NextResponse.json({ success: false, error: 'Invalid page.' }, { status: 400, headers });
     }
-    return NextResponse.json({ success: true, messages: await listContactMessages(db, 100, at === null ? null : { at: Number(at), id }) }, { headers });
+    return NextResponse.json({ success: true, messages: await listContactMessages(db, 100, at === null ? null : { at: Number(at), id: id! }) }, { headers });
   } catch {
     return NextResponse.json({ success: false, error: 'Messages are temporarily unavailable.' }, { status: 503, headers });
   }

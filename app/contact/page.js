@@ -50,6 +50,12 @@ export default function ContactPage() {
         message: 'Hi! Could you tell me if Monday pickup between 12 and 5 PM near Browns Mill is available? Thanks!',
       }));
     }
+    if (params.get('request') === 'product-size') {
+      const product = getProductBySlugOrId(params.get('product') || '');
+      setIsWebsiteMessage(true);
+      setFormData(current => ({...current, subject:'Question about product sizes',
+        message: 'Hi! Can you confirm the sizes, pricing and availability' + (product ? ' for ' + product.name : '') + '?'}));
+    }
     if (params.get('request') === 'market-preorder') {
       const product = getProductBySlugOrId(params.get('product') || '');
       const market = getActiveMarketPickups().find((item) => item.id === params.get('market'));

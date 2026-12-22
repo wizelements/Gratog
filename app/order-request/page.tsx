@@ -4,6 +4,7 @@ import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
+import { requestOption } from '@/lib/commerce/request-options';
 import { initialRequestFulfillment } from '@/lib/request-handoff.mjs';
 
 const MENU = [
@@ -23,12 +24,14 @@ const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 t
 function Form() {
   const query=useSearchParams();
   const requested=query.get('product')||'';
+  const carriesSize=['size','variant','variationId','variantId','variation','catalogObjectId'].some(key=>query.has(key));
+  const market=query.get('market')||query.get('marketId')||'';
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
-    :requested.startsWith('passion-guava')?'passion-guava-pineapple'
+    :['passion-guava-pineapple','passion-guava-pineapple-lemonade','passion-fruit-guava-pineapple-lemonade'].includes(requested)?'passion-guava-pineapple'
     :requested==='soursop-chai'||requested==='soursop-chai-sea-moss-gel'?'soursop-chai-gel'
     :requested==='herbal-vibes'?'herbal-vibe':requested;
   const [quantities,setQuantities]=useState<Record<string,number>>(
-    MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
+    !carriesSize&&!market&&MENU.some(item=>item.slug===initialSlug)?{[initialSlug]:1}:{});
   const [method,setMethod]=useState<Method>(()=>initialRequestFulfillment(query.get('fulfillment')) as Method);
   const [name,setName]=useState('');
   const [email,setEmail]=useState('');
@@ -58,7 +61,10 @@ function Form() {
       const response=await fetch('/api/order-requests',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
-          requestId,items:items.map(item=>({slug:item.slug,quantity:item.quantity})),
+          requestId,items:items.map(item=>({slug:item.slug,quantity:item.quantity,
+            expectedUnitPriceCents:Math.round(item.price*100),
+            ...(item.slug==='kissed-by-gods'?{variationId:requestOption(item.slug)?.id,size:'16 oz'}:{}),
+          })),
           customer:{name,email,phone},
           fulfillmentType:method,
           pickup:method==='pickup'?{locationId:'browns-mill',date}:undefined,
@@ -73,6 +79,15 @@ function Form() {
       setResult(payload);
     } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
+  }
+  if(market || carriesSize || (requested && !MENU.some(item=>item.slug===initialSlug))) {
+    const params=new URLSearchParams({request:market?'market-preorder':'product-size',product:requested});
+    if(market)params.set('market',market);
+    return <main className="mx-auto max-w-xl space-y-5 p-6">
+      <h1 className="text-2xl font-bold">Let’s check the details first</h1>
+      <p>We can’t confirm this {market?'market pickup':carriesSize?'size':'product'} on the standard request form. Your selection has not been changed or reserved.</p>
+      <Link className="inline-block rounded-full bg-emerald-800 px-5 py-3 font-semibold text-white" href={'/contact?'+params.toString()+'#send-message'}>Ask us about availability</Link>
+    </main>;
   }
   if(result){
     const reference=String(result.requestId||'').slice(-12);
@@ -98,27 +113,31 @@ function Form() {
             className="font-semibold underline">contact our team</Link>.
             You haven’t been charged.
           </p>}
+      <ul className="space-y-1 text-sm">{result.items?.map((item:{slug:string;name:string;quantity:number;unitPriceCents:number})=>
+        <li key={item.slug}>{item.quantity} × {item.name} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
+      <Link href="/weekly-menu" className="block font-semibold underline">Check the current menu for another request</Link>
       <OrderRequestMessage requestId={result.requestId} email={email} />
       <button type="button" onClick={()=>navigator.clipboard?.writeText(reference)}
         className="text-sm font-semibold text-emerald-800 underline">Copy order reference</button>
     </section>;
   }
   return <main className="min-h-screen bg-[#faf8f2] px-4 py-8 text-stone-950">
-    <form onSubmit={send} className="mx-auto max-w-2xl space-y-7">
+    <form onSubmit={send} onChange={()=>{attempt.current=null;}} className="mx-auto max-w-2xl space-y-7">
       <header>
         <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>
         <h1 className="mt-2 text-3xl font-bold">Start your order</h1>
         <p className="mt-3 text-sm leading-6 text-stone-700">
-          Choose your favorite lemonades, juices, and sea moss. Nothing is charged yet.
+          Ask us about these flavors. Availability and prices are subject to confirmation.
           We’ll check what’s available and confirm the full total before you pay.
           Picking up at Serenbe? See the <Link href="/preorder" className="font-semibold underline">market menu</Link>.
         </p>
       </header>
+      <p className="text-sm">Need another size? <Link className="font-semibold underline" href={'/contact?request=product-size&product='+encodeURIComponent(requested)+'#send-message'}>Ask about sizes and pricing</Link>.</p>
       <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">1. What would you like?</legend>
         <div className="space-y-4">
           {MENU.map(item=><label key={item.slug} className="flex items-center justify-between gap-4 border-b border-stone-100 pb-3">
-            <span className="text-sm"><strong>{item.name}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
+            <span className="text-sm"><strong>{item.name}{item.slug==='kissed-by-gods'?' · 16 oz':''}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
             <input aria-label={`Quantity of ${item.name}`} type="number" inputMode="numeric"
               min={0} max={32} value={quantities[item.slug]||0}
               onChange={e=>{setQuantities(q=>({...q,[item.slug]:Math.max(0,Math.min(32,Number(e.target.value)||0))}));attempt.current=null;}}
@@ -161,7 +180,7 @@ function Form() {
         <span><strong>I understand my order isn’t confirmed yet.</strong>
         {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
       </label>
-      {error&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{error}</p>}
+      {error&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{error}{' '}<Link className="underline" href="/contact#send-message">Contact us</Link></p>}
       <button type="submit" disabled={!ready}
         className="min-h-14 w-full rounded-xl bg-emerald-800 px-6 py-3 text-base font-bold text-white disabled:opacity-50">
         {busy?'Saving your request…':'Send my order details — no charge'}

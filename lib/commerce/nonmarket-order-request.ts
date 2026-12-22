@@ -2,6 +2,7 @@
  * Unified non-market order request rules. No inventory authority, hold or
  * payment may be derived from the existence of a request.
  */
+import { requestOption, requestSizeMatches } from './request-options';
 import { CURRENT_MENU } from '@/lib/square-menu-stock';
 import { approvedUnitPriceCents } from '@/lib/merchant-pricing';
 import { validateCheckoutFulfillment } from '@/lib/order-admission';
@@ -37,22 +38,33 @@ export function validatedRequest(input: any) {
     'REQUEST_ID_REQUIRED', 'Start a new order request and retry.');
   requireValid(Array.isArray(input.items) && input.items.length > 0 && input.items.length <= 20,
     'ITEMS_REQUIRED', 'Choose between 1 and 20 different menu items.');
+  requireValid(!input.market && !input.marketId && !input.marketLocationId, 'MARKET_FLOW_REQUIRED',
+    'Use the market inquiry for market pickup.');
   const seen = new Set<string>();
   let totalUnits = 0;
-  const items: Array<{slug:string;name:string;kind:string;quantity:number;unitPriceCents:number;extendedPriceCents:number}> = input.items.map((raw: any) => {
+  const items: Array<{slug:string;name:string;kind:string;variationId?:string;size?:string;quantity:number;unitPriceCents:number;extendedPriceCents:number}> = input.items.map((raw: any) => {
     const product = catalog.get(itemKey(raw?.slug || raw?.product));
     requireValid(Boolean(product), 'ITEM_NOT_APPROVED', 'An item is not on the approved current menu.');
     requireValid(!seen.has(product!.slug), 'DUPLICATE_ITEM', 'Combine duplicate products before continuing.');
     seen.add(product!.slug);
-    const quantity = Number(raw?.quantity);
+    const quantity = raw?.quantity;
+    requireValid(!raw?.variant && !raw?.variantId && !raw?.catalogObjectId && !raw?.variation &&
+      requestSizeMatches(product!.slug, raw?.variationId, raw?.size) &&
+      requestSizeMatches(product!.slug, raw?.variationId, raw?.variantLabel),
+      'SIZE_REQUIRES_INQUIRY', 'This size needs a separate availability and price check. Please contact us.');
+    const option = requestOption(product!.slug);
     requireValid(Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= 32,
       'INVALID_QUANTITY', 'Each item must have a quantity between 1 and 32.');
     totalUnits += quantity;
     const unitPriceCents = approvedUnitPriceCents({ slug: product!.slug, name: product!.name });
     requireValid(Number.isSafeInteger(unitPriceCents) && Number(unitPriceCents) > 0,
       'PRICE_NOT_APPROVED', 'An item needs merchant-approved pricing.');
+    requireValid(raw.expectedUnitPriceCents === undefined || raw.expectedUnitPriceCents === unitPriceCents,
+      'PRICE_CHANGED', 'The price has changed. Refresh the menu and review your estimate.');
+    const selected = option && (raw.variationId || raw.size || raw.variantLabel) ? option : null;
     return {
-      slug: product!.slug, name: product!.name, kind: product!.kind,
+      slug: product!.slug, name: selected ? product!.name + ' · ' + selected.label : product!.name, kind: product!.kind,
+      ...(selected ? {variationId:selected.id, size:selected.label} : {}),
       quantity, unitPriceCents: unitPriceCents!,
       extendedPriceCents: unitPriceCents! * quantity,
     };
@@ -92,7 +104,8 @@ export function validatedRequest(input: any) {
       Number.isFinite(Date.parse(pickup.date + 'T12:00:00Z')),
       'PICKUP_DATE_REQUIRED', 'Select a valid scheduled pickup date.');
     const pickupAt = new Date(pickup.date + 'T12:00:00Z');
-    requireValid(pickupAt.getTime() >= Date.now() - 24*60*60_000 &&
+    const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
+    requireValid(pickupAt.toISOString().slice(0,10) === pickup.date && pickup.date >= localDay &&
       pickupAt.getTime() <= Date.now() + 60*24*60*60_000,
       'PICKUP_DATE_OUT_OF_RANGE', 'Choose an upcoming Monday within the next 60 days.');
     // Mondays only, without asserting a slot or staffing guarantee.

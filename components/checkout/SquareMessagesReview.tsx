@@ -5,6 +5,7 @@ import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
 import type { CartItem } from '@/adapters/cartAdapter';
 import type { ContactInfo, FulfillmentData } from '@/stores/checkout';
+import { checkCartLine, requestOption } from '@/lib/commerce/request-options';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -32,17 +33,10 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
   const [error,setError] = useState('');
   const [result,setResult] = useState<Response|null>(null);
 
-  const items = useMemo(() => {
-    const totals = new Map<string,{slug:string;name:string;quantity:number;price:number}>();
-    for (const line of cart) {
-      const slug = String(line.slug || '').trim();
-      if (!slug) continue;
-      const previous = totals.get(slug);
-      if (previous) previous.quantity += line.quantity;
-      else totals.set(slug, {slug,name:line.name,quantity:line.quantity,price:line.price});
-    }
-    return Array.from(totals.values());
-  },[cart]);
+  const items = useMemo(() => cart.map(line => ({
+    ...line, selection:checkCartLine(line), label:line.variantLabel || line.size || requestOption(line.slug)?.label,
+  })), [cart]);
+  const unmatched = items.find(line=>line.selection!=='ok');
 
   const isMarketPickup = fulfillment.type === 'pickup' &&
     fulfillment.pickup?.locationId !== 'browns-mill';
@@ -53,7 +47,7 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
     : `Georgia shipping review · ${fulfillment.shipping?.address?.city || ''}, GA`;
 
   async function submit() {
-    if (!ack || inFlight.current || result) return;
+    if (!ack || unmatched || isMarketPickup || inFlight.current || result) return;
     inFlight.current = true; setBusy(true); setError('');
     const requestId = attemptId.current || crypto.randomUUID();
     attemptId.current = requestId;
@@ -63,7 +57,8 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
           requestId,
-          items:items.map(line => ({slug:line.slug,quantity:line.quantity})),
+          items:items.map(line => ({slug:line.slug,quantity:line.quantity,variationId:line.variationId,
+            size:line.label,expectedUnitPriceCents:line.priceCents})),
           customer:{name:`${contact.firstName} ${contact.lastName}`.trim(),email:contact.email,phone:contact.phone},
           fulfillmentType:fulfillment.type,
           pickup: fulfillment.type === 'pickup'
@@ -117,6 +112,8 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
             We will not describe a website message as SMS.
           </div>
         )}
+        <ul>{items.map(line=><li key={line.variationId}>{line.quantity} × {line.name} · {line.label} · ${line.price.toFixed(2)} each</li>)}</ul>
+        <Link className="block underline" href="/weekly-menu">View the latest menu for another request</Link>
         <OrderRequestMessage requestId={result.requestId} email={contact.email} />
         <button type="button" className="text-sm font-semibold text-emerald-900 underline"
           onClick={() => navigator.clipboard?.writeText(reference)}>Copy reference</button>
@@ -136,8 +133,8 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
       <div className="rounded-xl border border-stone-200 bg-white p-4">
         <h3 className="font-semibold">Requested items</h3>
         <ul className="mt-3 space-y-2">
-          {items.map(line => <li className="flex justify-between gap-4 text-sm" key={line.slug}>
-            <span>{line.quantity} × {line.name}</span><span>${(line.quantity * line.price).toFixed(2)}</span>
+          {items.map(line => <li className="flex justify-between gap-4 text-sm" key={line.variationId}>
+            <span>{line.quantity} × {line.name}{line.label?' · '+line.label:''}</span><span>${(line.quantity * line.price).toFixed(2)}</span>
           </li>)}
         </ul>
         <p className="mt-3 border-t pt-3 text-xs text-stone-600">
@@ -151,11 +148,19 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
         <button type="button" className="mt-3 font-semibold text-emerald-800 underline"
           onClick={onBack}>Edit details</button>
       </div>
-      {isMarketPickup ? (
+      {isMarketPickup || unmatched?.selection==='market' ? (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
           Farmers market pickup uses our separate market preorder flow.
-          {' '}<Link href="/preorder" className="font-semibold underline">Continue to market preorders</Link>.
+          {' '}<Link href={'/preorder?'+new URLSearchParams({
+            product:unmatched?.slug||items[0]?.slug||'',
+            ...(isMarketPickup&&fulfillment.pickup?.locationId?{market:fulfillment.pickup.locationId}:{}),
+          }).toString()} className="font-semibold underline" >Continue to market preorders</Link>.
         </div>
+      ) : unmatched ? (
+        <p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm">
+          We need to check the {unmatched.selection==='price'?'price':'size'} for {unmatched.name}. Your cart is unchanged.{' '}
+          <Link className="underline" href={'/contact?request=product-size&product='+encodeURIComponent(unmatched.slug)+'#send-message'}>Ask about this selection</Link>
+        </p>
       ) : (
         <label className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
           <input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}
@@ -166,7 +171,7 @@ export default function SquareMessagesReview({cart,contact,fulfillment,onBack}: 
         </label>
       )}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-      <Button type="button" onClick={submit} disabled={!ack || isMarketPickup || busy || items.length===0}
+      <Button type="button" onClick={submit} disabled={!ack || Boolean(unmatched) || isMarketPickup || busy || items.length===0}
         className="h-14 w-full bg-emerald-800 text-base font-semibold">
         {busy ? 'Saving your request…':'Submit order request — no payment'}
       </Button>
