@@ -4,6 +4,8 @@
  * replica set. NO Square token or live merchant credentials; NEVER sends
  * payments. Tests true HTTP route/server persistence, not mocked API calls.
  */
+import { createClient } from '@libsql/client';
+import { isAbsolute } from 'node:path';
 import { MongoClient } from 'mongodb';
 import { randomUUID, createHmac } from 'node:crypto';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -12,6 +14,17 @@ const url = process.env.BASE_URL || 'http://127.0.0.1:3333';
 const mongoUri = process.env.MONGODB_URI || '';
 if (!/^mongodb:\/\/(?:127\.0\.0\.1|localhost):27017\//.test(mongoUri)) {
   throw new Error('Refusing order sandbox outside disposable local MongoDB');
+}
+const path = process.env.TOG_DISPOSABLE_REQUEST_DB;
+if (!path || !isAbsolute(path) || !path.endsWith('/requests.db') || /[?#]/.test(path) ||
+    process.env.VERCEL_ENV || process.env.TURSO_DATABASE_URL || process.env.TURSO_AUTH_TOKEN ||
+    process.env.TURSO_STAGING_DATABASE_URL || process.env.TURSO_STAGING_AUTH_TOKEN ||
+    process.env.SQUARE_ENVIRONMENT !== 'sandbox' || process.env.NODE_ENV !== 'development' ||
+    url !== 'http://127.0.0.1:3333') throw Error('Disposable request database and loopback required');
+const requestDb=createClient({url:'file:'+path});
+async function requestRows(id) {
+  const rs=await requestDb.execute({sql:'SELECT payload FROM tog_order_requests WHERE id=?',args:[id]});
+  return rs.rows.map(row=>JSON.parse(row.payload));
 }
 const results = [];
 const check = (name, pass, data = {}) => {
@@ -30,7 +43,7 @@ async function post(path, payload, headers={}) {
 }
 
 const client = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 10_000 });
-const evidence = { kind: 'first-party-isolated-mongo-real-http', tests: results, pass: false, started: new Date().toISOString() };
+const evidence = { kind: 'first-party-isolated-libsql-legacy-mongo-real-http', tests: results, pass: false, started: new Date().toISOString() };
 try {
   await client.connect();
   const db = client.db();
@@ -336,12 +349,12 @@ try {
 
 
 
-  // Unified NON-MARKET request: actual HTTP, two products, persisted Mongo
+  // Unified NON-MARKET request: actual HTTP, two products, persisted libSQL
   // order, no Square payment or capacity claim.
   const nonmarketRequest={
     requestId:randomUUID(),
-    items:[{slug:'calm-waters',quantity:2,priceCents:1},
-      {slug:'herbal-vibe',quantity:1,priceCents:1}],
+    items:[{slug:'calm-waters',quantity:2,priceCents:1,expectedUnitPriceCents:1199},
+      {slug:'herbal-vibe',quantity:1,priceCents:1,expectedUnitPriceCents:1599}],
     customer:{name:'Isolated QA',email:'multi@qa-sandbox.invalid'},
     fulfillmentType:'pickup',pickup:{locationId:'browns-mill',date:(() => {
       // Always choose an upcoming Monday; fixed 2026-11-02 expires as time passes.
@@ -356,13 +369,17 @@ try {
   const nonmarketNoAck=await post('/api/order-requests',{...nonmarketRequest,preorderAcknowledged:false});
   check('Nonmarket order requests require explicit customer acknowledgement',
     nonmarketNoAck.status===422&&nonmarketNoAck.data.code==='ACKNOWLEDGEMENT_REQUIRED');
+  const stale=await post('/api/order-requests',{...nonmarketRequest, items:[{...nonmarketRequest.items[0],expectedUnitPriceCents:1099}]});
+  check('Stale estimate requires review',stale.status===422 && stale.data.code==='PRICE_CHANGED');
+  const size=await post('/api/order-requests',{...nonmarketRequest,items:[{slug:'kissed-by-gods',quantity:1,size:'64 oz',expectedUnitPriceCents:4796}]});
+  check('Unsupported size cannot become the standard bottle',size.status===422 && size.data.code==='SIZE_REQUIRES_INQUIRY');
   const multi=await post('/api/order-requests',nonmarketRequest);
   check('Saved 2-product nonmarket request stays unpaid',
     multi.status===201&&multi.data.success===true&&multi.data.paymentStatus==='not_charged'&&
       multi.data.merchandiseTotalCents===3997,
     {status:multi.status,total:multi.data.merchandiseTotalCents});
-  const multiRecord=await db.collection('nonmarket_order_requests').findOne({_id:multi.data.requestId});
-  check('Nonmarket Mongo record includes all merchant-priced cart lines and prevents phantom reservation',
+  const multiRecord=(await requestRows(multi.data.requestId))[0];
+  check('Nonmarket libSQL record includes all merchant-priced cart lines and prevents phantom reservation',
     multiRecord?.items?.length===2&&multiRecord?.items?.[0]?.unitPriceCents===1199&&
       multiRecord?.items?.[1]?.unitPriceCents===1599&&multiRecord?.capacityReserved===false&&
       multiRecord?.paymentStatus==='not_charged'&&!multiRecord?.squarePaymentId);
@@ -379,31 +396,41 @@ try {
     firstMessage.status===201&&firstMessage.data.success===true&&
       firstMessage.data.delivery==='merchant_inbox'&&firstMessage.data.squareSmsSent===false,
     {status:firstMessage.status,delivery:firstMessage.data.delivery});
-  const savedMessage=await db.collection('nonmarket_order_requests')
-    .findOne({_id:multi.data.requestId});
-  check('Real MongoDB readback shows message without any paid or reserved state',
+  const savedMessage=(await requestRows(multi.data.requestId))[0];
+  check('Real libSQL readback shows message without any paid or reserved state',
     savedMessage?.customerMessages?.length===1&&
       savedMessage.customerMessages[0].message===websiteMessage.message&&
       savedMessage.paymentStatus==='not_charged'&&savedMessage.capacityReserved===false);
   const messageRetry=await post('/api/order-requests/message',websiteMessage,messageHeaders);
   check('Repeating website message ID is idempotent and does not notify twice',
     messageRetry.status===200&&messageRetry.data.duplicate===true&&
-      (await db.collection('nonmarket_order_requests')
-        .findOne({_id:multi.data.requestId}))?.customerMessages?.length===1);
+      ((await requestRows(multi.data.requestId))[0])?.customerMessages?.length===1);
   const forgedCustomer=await post('/api/order-requests/message',{
     ...websiteMessage,messageId:randomUUID(),email:'not-customer@qa-sandbox.invalid',
   },messageHeaders);
   check('Wrong email cannot append message to another customer order',
     forgedCustomer.status===404&&
-      (await db.collection('nonmarket_order_requests')
-        .findOne({_id:multi.data.requestId}))?.customerMessages?.length===1);
+      ((await requestRows(multi.data.requestId))[0])?.customerMessages?.length===1);
   const multiDuplicate=await post('/api/order-requests',nonmarketRequest);
   check('Idempotent nonmarket retry returns original request without a second email',
     multiDuplicate.status===200&&multiDuplicate.data.requestId===multi.data.requestId&&
-    (await db.collection('nonmarket_order_requests').countDocuments({_id:multi.data.requestId}))===1&&
-    (await db.collection('email_sends').countDocuments({'metadata.preorderRequestId':multi.data.requestId}))===1);
+    (await requestRows(multi.data.requestId)).length===1 &&
+    multiRecord.customerContact.email.status==='unavailable' &&
+    (await requestRows(multi.data.requestId))[0].customerContact.email.attemptedAt===multiRecord.customerContact.email.attemptedAt &&
+    (await db.collection('email_sends').countDocuments({'metadata.preorderRequestId':multi.data.requestId}))===0);
+  check('No unauthorized read of the merchant inbox',
+    (await fetch(url+'/api/admin/nonmarket-order-requests',{redirect:'manual'})).status===401);
+  const contact={requestId:randomUUID(),name:'Isolated QA',email:'multi@qa-sandbox.invalid',
+    subject:'Market availability',message:'Gracious Roots at Serenbe Farmers Market?'};
+  const submitted=await post('/api/contact',contact);
+  const again=await post('/api/contact',contact);
+  const readback=await requestDb.execute({sql:'SELECT message,notification_status FROM tog_contact_messages WHERE id=?',args:[contact.requestId]});
+  check('Unpaid market inquiry is saved once without a customer notification', submitted.status===200 &&
+    again.status===200 && submitted.data.id===contact.requestId && readback.rows.length===1 &&
+    readback.rows[0].message===contact.message && readback.rows[0].notification_status==='unavailable');
+  check('Changed contact retry is rejected',(await post('/api/contact',{...contact,message:'Different inquiry'})).status===409);
   const multiChanged=await post('/api/order-requests',{
-    ...nonmarketRequest,items:[{slug:'calm-waters',quantity:3}],
+    ...nonmarketRequest,items:[{slug:'calm-waters',quantity:3,expectedUnitPriceCents:1199}],
   });
   check('Changed cart cannot silently reuse existing request ID',
     multiChanged.status===409&&multiChanged.data.code==='IDEMPOTENCY_CONFLICT');
@@ -428,6 +455,7 @@ try {
 } catch (err) {
   evidence.error = String(err?.message || err).slice(0,250);
 } finally {
+  requestDb.close();
   evidence.completed = new Date().toISOString();
   evidence.testsPassed = results.filter(x => x.pass).length;
   evidence.testsTotal = results.length;

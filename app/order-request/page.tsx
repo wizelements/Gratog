@@ -127,7 +127,7 @@ function Form() {
         <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>
         <h1 className="mt-2 text-3xl font-bold">Start your order</h1>
         <p className="mt-3 text-sm leading-6 text-stone-700">
-          Ask us about these flavors. Availability and prices are subject to confirmation.
+          Ask us about these flavors. Nothing is charged yet.
           We’ll check what’s available and confirm the full total before you pay.
           Picking up at Serenbe? See the <Link href="/preorder" className="font-semibold underline">market menu</Link>.
         </p>
