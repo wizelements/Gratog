@@ -2,7 +2,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { UNIFIED_PRODUCTS_COLLECTION } from '@/lib/product-sync-engine';
 import ProductDetailClient from './ProductDetailClient';
-import { sanitizePublicProductCopy } from '@/lib/public-product-copy';
+import { PUBLIC_PRODUCT_COPY_FALLBACK, sanitizePublicProductCopy } from '@/lib/public-product-copy';
 import { isArchivedProduct } from '@/lib/request-handoff.mjs';
 import {
   getProductBySlugOrId,
@@ -25,8 +25,8 @@ async function findProductBySlug(db, slug) {
   return product;
 }
 
-const PRODUCT_COPY_FALLBACK = 'Small-batch sea moss gel made with simple ingredients and market pickup options.';
-const STORAGE_COPY_FALLBACK = 'Keep refrigerated. Use a clean spoon each time and follow the freshness window on the label.';
+const PRODUCT_COPY_FALLBACK = PUBLIC_PRODUCT_COPY_FALLBACK;
+const STORAGE_COPY_FALLBACK = 'Keep refrigerated and follow the storage instructions on the label.';
 
 function safeProductCopy(value, fallback = PRODUCT_COPY_FALLBACK) {
   return sanitizePublicProductCopy(value, fallback);
