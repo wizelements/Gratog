@@ -33,6 +33,7 @@ const navigation = [
   { name: 'Inventory', href: '/admin/inventory', icon: Warehouse },
   { name: 'Customers', href: '/admin/customers', icon: Users },
   { name: 'Email Health', href: '/admin/emails', icon: Mail },
+  { name: 'Messages', href: '/admin/messages', icon: Mail },
   { name: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
