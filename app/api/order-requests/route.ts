@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { marketInquiryOnly } from '@/lib/commerce/request-options';
 import { createHash } from 'node:crypto';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { rateLimitByIp } from '@/lib/rate-limit';
@@ -26,6 +27,12 @@ export async function POST(request: NextRequest) {
   let draft: ReturnType<typeof validatedRequest>;
   try {
     draft = validatedRequest(body);
+    if (draft.items.some(line=>marketInquiryOnly(line.slug))) {
+      return fail('MARKET_FLOW_REQUIRED','Please use market options to ask about these flavors.');
+    }
+    if ((body as {items:Array<Record<string,unknown>>}).items.some(line => !Number.isSafeInteger(line.expectedUnitPriceCents))) {
+      return fail('PRICE_REVIEW_REQUIRED', 'Refresh the request form and review the current estimate.');
+    }
   } catch (error) {
     if (error instanceof OrderRequestValidationError) return fail(error.code, error.message);
     return fail('ORDER_REQUEST_INVALID', 'Review your items and fulfillment details.');
@@ -55,6 +62,7 @@ export async function POST(request: NextRequest) {
         'The request has changed. Start a new order request.', 409);
       return NextResponse.json({
         success:true, requestId:id, status:existing.status,
+        items:draft.items, merchandiseTotalCents:draft.merchandiseTotalCents,
         paymentStatus: 'not_charged',
         squareTextUsPage:verifiedSquareTextUsPage(process.env.SQUARE_TEXT_US_HOSTED_URL),
         squareSmsHref:verifiedSquareSmsHref(process.env.SQUARE_MESSAGES_DEDICATED_NUMBER,
@@ -70,6 +78,7 @@ export async function POST(request: NextRequest) {
         return fail('IDEMPOTENCY_CONFLICT', 'Start a new order request.', 409);
       return NextResponse.json({
         success:true, requestId:id, status:collision.status,
+        items:draft.items, merchandiseTotalCents:draft.merchandiseTotalCents,
         paymentStatus:'not_charged',
         squareTextUsPage:verifiedSquareTextUsPage(process.env.SQUARE_TEXT_US_HOSTED_URL),
         squareSmsHref:verifiedSquareSmsHref(process.env.SQUARE_MESSAGES_DEDICATED_NUMBER,
@@ -121,7 +130,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success:true,
-      requestId:id,
+      requestId:id, items:draft.items,
       merchandiseTotalCents:draft.merchandiseTotalCents,
       status:draft.status,
       paymentStatus:'not_charged',

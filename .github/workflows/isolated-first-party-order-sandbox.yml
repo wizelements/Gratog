@@ -9,6 +9,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/certify-local-order-sandbox.mjs'
+      - 'scripts/certify-storefront-handoffs.mjs'
+      - 'lib/commerce/request-options.ts'
+      - 'lib/request-handoff.mjs'
       - 'app/api/preorder-requests/route.ts'
       - 'app/api/order-requests/route.ts'
       - 'lib/commerce/nonmarket-order-request.ts'
@@ -59,7 +62,7 @@ jobs:
           NODE_ENV: development
         run: |
           mkdir -p test-results
-          npx next dev --port 3333 > test-results/isolated-server.log 2>&1 &
+          npx next dev --hostname 127.0.0.1 --port 3333 > test-results/isolated-server.log 2>&1 &
           WEB_PID=$!
           trap 'kill $WEB_PID 2>/dev/null || true' EXIT
           ready=0
@@ -75,6 +78,8 @@ jobs:
           fi
           node scripts/certify-local-order-sandbox.mjs
           npx vitest run tests/integration/market-reservation-mongo.test.ts --reporter=verbose
+          node --test tests/release/request-handoff.node.mjs
+          node scripts/certify-storefront-handoffs.mjs
       - name: Archive isolated sandbox results
         if: always()
         uses: actions/upload-artifact@v4

@@ -164,7 +164,7 @@ export default function HomePageClient({
               <div className="rounded-2xl bg-emerald-50 p-4">
                 <p className="flex items-center gap-2 font-semibold text-emerald-950"><Truck className="h-5 w-5" aria-hidden="true" /> Local delivery</p>
                 <p className="mt-1 text-sm text-stone-700">Tell us what you’d like and where you are. We’ll check delivery and share the total first.</p>
-                <Link href="/catalog" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Start a delivery order</Link>
+                <Link href="/order-request?fulfillment=delivery" className="mt-2 inline-flex min-h-10 items-center font-semibold text-emerald-800 underline underline-offset-4">Start a delivery order</Link>
               </div>
               <div className="rounded-2xl bg-stone-100 p-4">
                 <p className="flex items-center gap-2 font-semibold"><MapPin className="h-5 w-5" aria-hidden="true" /> Pickup without a market</p>
@@ -287,12 +287,12 @@ export default function HomePageClient({
               Tell us what you’d like and where you are. We’ll let you know if delivery is available and confirm the cost before you pay.
             </p>
             <Button asChild className="mt-6 h-12 rounded-full bg-white px-7 font-bold text-emerald-950 hover:bg-emerald-50">
-              <Link href="/order-request">Start an order <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+              <Link href="/order-request?fulfillment=delivery">Request delivery <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
             </Button>
             <div className="mt-6 grid gap-3">
               {[
                 'Choose products from the regular online shop',
-                'Enter your complete delivery address during checkout',
+                'Include your full delivery address in the request',
                 'Review the final total before paying',
               ].map((item) => (
                 <p key={item} className="flex items-start gap-3 text-sm text-emerald-50">
