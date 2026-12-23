@@ -50,7 +50,9 @@ function Form() {
     .map(item=>({...item,quantity:quantities[item.slug]})),[quantities]);
   const estimated=items.reduce((sum,item)=>sum+item.price*item.quantity,0);
   const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const ready=consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
+  const quantitiesValid=Object.values(quantities).every(q=>Number.isSafeInteger(q)&&q>=0&&q<=32)
+    && items.reduce((sum,item)=>sum+item.quantity,0)<=96;
+  const ready=quantitiesValid&&consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
     (method==='pickup'?Boolean(date):
       Boolean(address.street&&address.city&&address.zip&&(method==='shipping'||window)));
   async function send(event:FormEvent) {
@@ -156,12 +158,12 @@ function Form() {
           {MENU.map(item=><label key={item.slug} className="flex items-center justify-between gap-4 border-b border-stone-100 pb-3">
             <span className="text-sm"><strong>{item.name}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
             <input aria-label={`Quantity of ${item.name}`} type="number" inputMode="numeric"
-              min={0} max={32} value={quantities[item.slug]||0}
-              onChange={e=>{setQuantities(q=>({...q,[item.slug]:Math.max(0,Math.min(32,Number(e.target.value)||0))}));attempt.current=null;}}
+              min={0} max={32} step={1} value={quantities[item.slug]||0}
+              onChange={e=>{const value=Number(e.currentTarget.value);setQuantities(q=>({...q,[item.slug]:value}));attempt.current=null;}}
               className="w-20 rounded-lg border border-stone-300 px-2 py-2 text-center" />
           </label>)}
         </div>
-        <p className="mt-3 text-sm font-semibold">Items subtotal: ${estimated.toFixed(2)} (before tax or delivery fees)</p>
+        {!quantitiesValid?<p role="alert" className="mt-3 text-sm text-red-800">Enter whole quantities from 0 to 32 per item, up to 96 in total.</p>:<p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">Items subtotal: ${estimated.toFixed(2)} (before tax or delivery fees)</p>}
       </fieldset>
       <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">2. Your details</legend>

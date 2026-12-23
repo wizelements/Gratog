@@ -25,11 +25,15 @@ export default function QuizClient() {
   const recommendation = useMemo(() => getQuizRecommendation(answers), [answers]);
 
   const updateAnswer = (questionId, value) => {
+    setError('');
+    setSubmitted(false);
     setAnswers((current) => ({ ...current, [questionId]: value }));
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (loading || !recommendation) return;
+    setSubmitted(false);
     setLoading(true);
     setError('');
 
@@ -45,15 +49,14 @@ export default function QuizClient() {
       }
       setSubmitted(true);
     } catch (err) {
-      setError(err.message || 'Could not save quiz. You can still shop your recommendation below.');
-      setSubmitted(true);
+      setError('We could not confirm the save. You can still explore your results.');
     } finally {
       setLoading(false);
     }
   };
 
-  const primaryStorefront = toStorefrontProduct(recommendation.primary);
-  const backupStorefront = toStorefrontProduct(recommendation.backup);
+  const primaryStorefront = recommendation && toStorefrontProduct(recommendation.primary);
+  const backupStorefront = recommendation?.backup && toStorefrontProduct(recommendation.backup);
 
   return (
     <main className="min-h-screen bg-[#fbfaf5] text-stone-950">
@@ -64,7 +67,7 @@ export default function QuizClient() {
           </p>
           <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">Find your Taste of Gratitude starting point.</h1>
           <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-stone-700">
-            Answer four quick questions. We&apos;ll recommend a product, a backup, and a curated set based on your preferences.
+            Choose your preferences to see suggestions instantly. No email needed. Check ingredients and shared preparation with our team before ordering.
           </p>
         </div>
       </section>
@@ -78,13 +81,14 @@ export default function QuizClient() {
 
           <div className="space-y-7">
             {QUIZ_QUESTIONS.map((question) => (
-              <fieldset key={question.id}>
+              <fieldset disabled={loading} key={question.id}>
                 <legend className="mb-3 font-semibold text-stone-950">{question.question}</legend>
                 <div className="flex flex-wrap gap-2">
                   {question.options.map((option) => (
                     <button
                       key={option}
                       type="button"
+                      aria-pressed={answers[question.id] === option}
                       onClick={() => updateAnswer(question.id, option)}
                       className={`min-h-11 rounded-full px-4 text-sm font-semibold transition ${
                         answers[question.id] === option
@@ -100,23 +104,26 @@ export default function QuizClient() {
             ))}
 
             <div className="rounded-2xl bg-emerald-50 p-4">
-              <p className="font-semibold text-emerald-950">Save your quiz response</p>
+              <p className="font-semibold text-emerald-950">Save your results (optional)</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Input value={customer.name} onChange={(event) => setCustomer((current) => ({ ...current, name: event.target.value }))} placeholder="Name (optional)" />
-                <Input type="email" value={customer.email} onChange={(event) => setCustomer((current) => ({ ...current, email: event.target.value }))} placeholder="Email address" required />
+                <Input aria-label="Name (optional)" disabled={loading} value={customer.name} onChange={event => {setSubmitted(false);setCustomer({...customer,name:event.target.value});}} placeholder="Name (optional)" />
+                <Input aria-label="Email for saving results" disabled={loading} type="email" value={customer.email} onChange={event => {setSubmitted(false);setCustomer({...customer,email:event.target.value});}} placeholder="Email address" required />
               </div>
-              <p className="mt-2 text-xs text-emerald-800">Your recommendations appear on this page after you submit.</p>
+              <p className="mt-2 text-xs text-emerald-800">Your email is for saving these results. This does not sign you up for marketing.</p>
             </div>
           </div>
 
-          {error && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
-          <Button type="submit" disabled={loading} className="mt-6 h-12 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
+          {error && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
+          <Button type="submit" disabled={loading || !recommendation || submitted} className="mt-6 h-12 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-            Show my recommendations
+            Save my results
           </Button>
         </form>
 
-        <aside className="rounded-[2rem] border border-emerald-900/10 bg-white p-5 shadow-sm sm:p-7 lg:sticky lg:top-24">
+        {!recommendation ? <aside role="status" className="rounded-3xl bg-white p-6">
+          <h2 className="text-2xl font-semibold">No verified match</h2>
+          <Link href="/contact" className="inline-flex min-h-11 items-center underline">Ask our team about ingredients</Link>
+        </aside> : <aside aria-live="polite" className="rounded-[2rem] border border-emerald-900/10 bg-white p-5 shadow-sm sm:p-7 lg:sticky lg:top-24">
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-700">Your match</p>
           <h2 className="mt-2 text-3xl font-semibold text-stone-950">{recommendation.primary.name}</h2>
           <p className="mt-3 leading-7 text-stone-700">{recommendation.reason}</p>
@@ -137,23 +144,23 @@ export default function QuizClient() {
               <QuickAddButton product={primaryStorefront} selectedVariant={primaryStorefront.variations?.[0]} className="mt-4 h-11 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800" />
             </div>
 
-            <div className="rounded-2xl border border-stone-200 p-4">
+            {recommendation.backup && <div className="rounded-2xl border border-stone-200 p-4">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-stone-500">Backup product</p>
               <h3 className="mt-2 font-semibold text-stone-950">{recommendation.backup.name}</h3>
               <p className="mt-2 text-sm leading-6 text-stone-600">{recommendation.backup.shortDescription}</p>
               <QuickAddButton product={backupStorefront} selectedVariant={backupStorefront.variations?.[0]} className="mt-4 h-11 w-full rounded-full bg-stone-900 text-white hover:bg-stone-800" />
-            </div>
+            </div>}
 
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            {recommendation.bundle && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-800">Bundle suggestion</p>
               <h3 className="mt-2 font-semibold text-amber-950">{recommendation.bundle.name}</h3>
               <p className="mt-2 text-sm leading-6 text-amber-900">{recommendation.bundle.description}</p>
               <Link href="/catalog" className="mt-4 inline-flex items-center text-sm font-bold text-amber-950 underline-offset-4 hover:underline">
                 Shop bundle products <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
               </Link>
-            </div>
+            </div>}
           </div>
-        </aside>
+        </aside>}
       </section>
     </main>
   );

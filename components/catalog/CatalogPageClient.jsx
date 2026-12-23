@@ -429,106 +429,23 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
 
   return (
     <div className="min-h-screen bg-[#fbfaf5] text-stone-950">
-      {/* Header Section */}
-      <section className="border-b border-emerald-900/10 bg-gradient-to-b from-[#f6f2e8] via-[#fbfaf5] to-white py-10 sm:py-14">
-        <div className="container">
-          <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-12">
-            <p className="mb-4 inline-flex rounded-full border border-emerald-200 bg-white/80 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-800 shadow-sm">
-              Georgia online shop • small-batch favorites
-            </p>
-            <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-tight text-stone-950 md:text-5xl">
-              Request your favorites. No market visit needed.
-            </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-stone-700">
-              Send a request for drinks or sea moss at no charge. We’ll check availability, timing and fees before sending a separate Square payment link.
-            </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-2 text-sm font-medium text-emerald-900">
-              <span className="rounded-full bg-white px-4 py-2 shadow-sm">Georgia orders only</span>
-              <span className="rounded-full bg-white px-4 py-2 shadow-sm">No market visit required for eligible orders</span>
-              <span className="rounded-full bg-white px-4 py-2 shadow-sm">No charge to request</span>
-            </div>
-            {!infoMode ? (
-              <Link href="/catalog?mode=info" className="mt-6 inline-flex items-center text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline">
-                <Info className="h-4 w-4 mr-2" aria-hidden="true" />
-                View info board mode
-              </Link>
-            ) : (
-              <Link href="/catalog" className="mt-6 inline-flex items-center text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline">
-                <Sparkles className="h-4 w-4 mr-2" aria-hidden="true" />
-                Return to full catalog
-              </Link>
-            )}
-            
-            {!infoMode && (
-              <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm" aria-label="How to request an order">
-                <h2 className="text-xl font-semibold text-stone-950">How to request an order</h2>
-                <ol className="mt-3 grid gap-3 text-sm leading-6 text-stone-700 sm:grid-cols-3">
-                  <li><strong>1. Choose your items.</strong> Use the request option on a product or add it to your cart when available.</li>
-                  <li><strong>2. Send your request.</strong> Enter your complete address in checkout for delivery or shipping. A request doesn’t reserve stock.</li>
-                  <li><strong>3. Wait for confirmation.</strong> We’ll review the total with you. Only eligible items and confirmed options can proceed to payment.</li>
-                </ol>
-                <p className="mt-4 text-sm text-stone-600">Want Browns Mill-area Monday pickup instead? <Link href="/contact?request=non-market-pickup" className="font-semibold text-emerald-800 underline underline-offset-4">Ask about a non-market appointment</Link>. Online appointment booking is not open yet.</p>
-              </div>
-            )}
-            
-            {/* Info Mode Banner */}
-            {infoMode && (
-              <Card className="max-w-2xl mx-auto mt-8 bg-white border-emerald-900/10 shadow-sm rounded-[1.5rem]">
-                <CardContent className="p-6 text-center">
-                  <div className="flex items-center justify-center gap-3 mb-2">
-                    <Info className="w-6 h-6 text-emerald-700" aria-hidden="true" />
-                    <h3 className="text-xl font-semibold text-gray-900">Info Board Mode</h3>
-                  </div>
-                  <p className="text-gray-600">
-                    Explore products by flavor and ingredient direction. Filter by preference tags to discover your next favorite.
-                  </p>
-                </CardContent>
-              </Card>
-            )}
+      <section className="border-b border-emerald-900/10 bg-[#f6f2e8]">
+        <div className="container flex flex-wrap items-center justify-between gap-4 py-5 sm:py-7">
+          <div className="max-w-2xl">
+            <h1 className="font-serif text-3xl tracking-tight text-emerald-950 sm:text-4xl">{infoMode ? 'Flavor guide' : 'Request your favorites. No market visit needed.'}</h1>
+            <p className="mt-2 text-sm text-stone-700">{infoMode ? 'Explore flavors and ingredients.' : 'Georgia orders only. Request at no charge. We confirm availability and the total before you pay through Square.'}</p>
           </div>
-
-          
+          <div className="flex flex-wrap items-center gap-x-5 text-sm font-semibold text-emerald-900">
+            {!infoMode && <Link className="inline-flex min-h-11 items-center rounded-full bg-emerald-900 px-5 text-white" href="/order-request">Request pickup or delivery</Link>}
+            <Link className="inline-flex min-h-11 items-center underline underline-offset-4" href={infoMode ? '/catalog' : '/catalog?mode=info'}>{infoMode ? 'Return to full catalog' : 'View info board mode'}</Link>
+          </div>
         </div>
       </section>
-
-      {!infoMode && (
-        <section className="border-b border-emerald-900/10 bg-white py-6">
-          <div className="container grid gap-4 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-700">Weekly menu email</p>
-              <h2 className="mt-2 text-2xl font-semibold text-stone-950">Prefer to pick up at a market?</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
-                Market pickup is separate from regular orders. Ask our team about dates and availability before making a trip.
-              </p>
-              <Button asChild variant="outline" className="mt-4 h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
-                <Link
-                  href="/preorder?utm_source=catalog_banner&utm_campaign=weekly_menu_drop"
-                  onClick={() => track('catalog_preorder_click', { source: 'catalog_lead_banner' })}
-                >
-                  Check market options
-                </Link>
-              </Button>
-            </div>
-            <RetentionForm
-              intent="weekly_menu_email"
-              source="catalog_page"
-              title="Email me the weekly menu"
-              description="Get menu updates and pickup details when available."
-              cta="Email me the menu"
-              collectEmail
-              collectPhone={false}
-              metadata={{ sourceCampaign: 'weekly_menu_drop', category: selectedCategory }}
-              compact
-            />
-          </div>
-        </section>
-      )}
-
       {/* Product Catalog */}
-      <section className="py-10 sm:py-14">
+      <section className="py-5 sm:py-6">
         <div className="container">
           {/* Search Bar */}
-          <div className="mb-6 sm:mb-8">
+          <div className="mb-4">
             <div className="mx-auto max-w-2xl">
               <div className="relative">
                 <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" aria-hidden="true" />
@@ -634,7 +551,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
           )}
 
           {/* Category Filters + View Toggle */}
-          <div className="mb-8 flex flex-col items-stretch justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="mb-3 flex flex-col items-stretch justify-between gap-4 lg:flex-row lg:items-center">
             <div 
               className="scrollbar-hide -mx-4 flex gap-2 overflow-x-auto px-4 pb-2 lg:mx-0 lg:flex-wrap lg:justify-start lg:overflow-visible lg:px-0 lg:pb-0"
               role="radiogroup"
@@ -684,8 +601,8 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
           </div>
 
           {/* Results Counter */}
-          {!loading && (hasActiveFilters || displayCount !== products.length) && (
-            <div className="mb-6 flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm" aria-live="polite">
+          {!loading && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
               <div className="text-sm text-emerald-700">
                 {recommendedIds ? (
                   <span>Showing <strong>{displayCount}</strong> personalized recommendations</span>
@@ -749,6 +666,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
                       : 'Try clearing filters or browsing the full market menu.'
                     }
                   </p>
+                  {!infoMode && <p className="mb-4 text-sm">Some flavors are available by request only. <Link href="/order-request?product=soursop-chai-gel" className="font-semibold underline">Ask about Soursop Chai Gel</Link> or <Link href="/request-a-flavor" className="font-semibold underline">request another flavor</Link>.</p>}
                   <Button onClick={clearAllFilters} variant="outline" className="rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
                     Show All Products
                   </Button>
@@ -758,6 +676,51 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
           )}
         </div>
       </section>
+
+      {!infoMode && <details className="container pb-6">
+        <summary className="cursor-pointer py-3 font-semibold text-emerald-900">How requests work · No market visit required for eligible orders</summary>
+              <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm" aria-label="How to request an order">
+                <h2 className="text-xl font-semibold text-stone-950">How to request an order</h2>
+                <ol className="mt-3 grid gap-3 text-sm leading-6 text-stone-700 sm:grid-cols-3">
+                  <li><strong>1. Choose your items.</strong> Use the request option on a product or add it to your cart when available.</li>
+                  <li><strong>2. Send your request.</strong> Enter your complete address in checkout for delivery or shipping. A request doesn’t reserve stock.</li>
+                  <li><strong>3. Wait for confirmation.</strong> We’ll review the total with you. Only eligible items and confirmed options can proceed to payment.</li>
+                </ol>
+                <p className="mt-4 text-sm text-stone-600">Want Browns Mill-area Monday pickup instead? <Link href="/contact?request=non-market-pickup" className="font-semibold text-emerald-800 underline underline-offset-4">Ask about a non-market appointment</Link>. Online appointment booking is not open yet.</p>
+              </div>
+      </details>}
+      {!infoMode && (
+        <section className="border-b border-emerald-900/10 bg-white py-6">
+          <div className="container grid gap-4 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-700">Weekly menu email</p>
+              <h2 className="mt-2 text-2xl font-semibold text-stone-950">Prefer to pick up at a market?</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
+                Market pickup is separate from regular orders. Ask our team about dates and availability before making a trip.
+              </p>
+              <Button asChild variant="outline" className="mt-4 h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
+                <Link
+                  href="/preorder?utm_source=catalog_banner&utm_campaign=weekly_menu_drop"
+                  onClick={() => track('catalog_preorder_click', { source: 'catalog_lead_banner' })}
+                >
+                  Check market options
+                </Link>
+              </Button>
+            </div>
+            <RetentionForm
+              intent="weekly_menu_email"
+              source="catalog_page"
+              title="Email me the weekly menu"
+              description="Get menu updates and pickup details when available."
+              cta="Email me the menu"
+              collectEmail
+              collectPhone={false}
+              metadata={{ sourceCampaign: 'weekly_menu_drop', category: selectedCategory }}
+              compact
+            />
+          </div>
+        </section>
+      )}
 
       {/* Trust Indicators */}
       {!loading && (

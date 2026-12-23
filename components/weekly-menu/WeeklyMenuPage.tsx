@@ -67,7 +67,7 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
   return (
     <main className="min-h-screen bg-[#fbfaf5] text-stone-950">
       <section className="overflow-hidden border-b border-emerald-900/10 bg-gradient-to-br from-emerald-950 via-emerald-900 to-stone-950 text-white">
-        <div className="container grid gap-10 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-20">
+        <div className="container py-7 sm:py-10">
           <div>
             <p className="mb-5 inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-50">
               Weekly menu{selection ? ' • ' + formatWeekRange(selection.menu.weekStart, selection.menu.weekEnd) : ''}
@@ -89,47 +89,11 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
                 <Link href="/order-request">Request pickup or delivery</Link>
               </Button>
             </div>
-            <div className="mt-8 grid gap-3 sm:grid-cols-3">
-              {[
-                { label: 'Menu updates', value: 'Weekly' },
-                { label: 'Order area', value: 'Georgia only' },
-                { label: 'Batch style', value: 'Small-batch' },
-              ].map((stat) => (
-                <div key={stat.label} className="rounded-2xl border border-white/15 bg-white/10 p-4">
-                  <p className="text-xs uppercase tracking-[0.16em] text-emerald-100">{stat.label}</p>
-                  <p className="mt-1 font-semibold text-white">{stat.value}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-[2rem] border border-white/20 bg-white/95 p-5 text-stone-950 shadow-2xl shadow-emerald-950/40">
-            <div className="rounded-[1.5rem] bg-emerald-50 p-4">
-              <Mail className="h-6 w-6 text-emerald-700" aria-hidden="true" />
-              <h2 className="mt-3 text-2xl font-semibold text-stone-950">Weekly menu email</h2>
-              <p className="mt-2 text-sm leading-6 text-stone-600">
-                Sign up for the next menu and market updates.
-              </p>
-              <div className="mt-5">
-                <RetentionForm
-                  intent="weekly_menu_email"
-                  source="weekly_menu_landing"
-                  title="Email me the menu"
-                  description=""
-                  cta="Email me the menu"
-                  collectEmail
-                  collectPhone={false}
-                  collectMarket
-                  marketOptions={marketOptions}
-                  compact
-                />
-              </div>
-            </div>
           </div>
         </div>
       </section>
 
-      <section className="py-14">
+      <section className="py-8">
         <div className="container">
           <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
@@ -201,13 +165,13 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
         </div>
       </section>
 
-      <section className="py-14">
+      <section className="py-8">
         <div className="container grid gap-10 lg:grid-cols-2">
           <div className="rounded-[2rem] border border-emerald-900/10 bg-emerald-950 p-6 text-white shadow-xl shadow-emerald-950/15 sm:p-8">
             <Sparkles className="h-8 w-8 text-emerald-200" aria-hidden="true" />
             <h2 className="mt-4 text-3xl font-semibold tracking-tight">Join the Gratitude Box waitlist.</h2>
             <p className="mt-3 text-emerald-50/90">
-              A reserved weekly box of gels, drinks, and shots at your chosen market. Join the pilot waitlist to be first in line when the program opens.
+              Tell us which mix of gels, drinks and shots interests you. Joining the list does not reserve a box or start billing.
             </p>
             <Button asChild className="mt-6 h-12 rounded-full bg-white px-6 text-emerald-950 hover:bg-emerald-50">
               <Link href="/subscriptions/gratitude-box">

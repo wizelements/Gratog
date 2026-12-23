@@ -5,6 +5,7 @@ import { chromium, expect as playwrightExpect } from '@playwright/test';
 // the same deadline as page actions, while requiring the exact field values.
 const expect = playwrightExpect.configure({timeout:45000});
 import { randomUUID } from 'node:crypto';
+import { MongoClient } from 'mongodb';
 import assert from 'node:assert/strict';
 const origin='http://127.0.0.1:3333';
 const env=process.env;
@@ -134,8 +135,11 @@ try {
       await qty.fill('2');
       await expect(form).toContainText('Items subtotal: $31.98',{timeout:2000});
     }).toPass({timeout:30000});
-    await qty.fill('1');
-    await expect(form).toContainText('Items subtotal: $15.99');
+    await qty.fill('1.5');
+    await expect(form.getByRole('alert')).toContainText('whole quantities');
+    const units=width===390?2:1;
+    await qty.fill(String(units));
+    await expect(form).toContainText('Items subtotal: $'+(15.99*units).toFixed(2));
     for(const [label,value] of [['Name','Browser Fixture'],['Email',email],['Street address','123 Example Street'],
       ['City','Atlanta'],['ZIP code','30315'],['Requested delivery window','12-15']]) {
       await form.getByLabel(label,{exact:true}).fill(value);
@@ -149,13 +153,32 @@ try {
     await expect(send).toBeDisabled();
     await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
+    const posted=page.waitForRequest(r=>r.url()===origin+'/api/order-requests' && r.method()==='POST');
     const saved=await submit(page,send,'/api/order-requests');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
     assert.equal(saved.paymentStatus,'not_charged');
-    assert.equal(saved.merchandiseTotalCents,1599);
+    assert.equal(saved.merchandiseTotalCents,1599*units);
+    const body=(await posted).postDataJSON();
+    const replay=await page.request.post(origin+'/api/order-requests',{data:body});
+    assert.equal(replay.status(),200);
+    assert.equal((await replay.json()).requestId,saved.requestId);
+    body.items[0].quantity=3;
+    const changed=await page.request.post(origin+'/api/order-requests',{data:body});
+    assert.equal(changed.status(),409);
+    assert.equal((await changed.json()).code,'IDEMPOTENCY_CONFLICT');
+    const mongo=new MongoClient(env.MONGODB_URI);
+    try {
+      const rows=await mongo.db().collection('nonmarket_order_requests').find({'customer.email':email}).toArray();
+      assert.equal(rows.length,1);
+      assert.equal(rows[0]._id,saved.requestId);
+      assert.equal(rows[0].paymentStatus,'not_charged');
+      assert.equal(rows[0].squarePaymentId,null);
+      assert.equal(rows[0].items[0].quantity,units);
+      assert.equal(rows[0].merchandiseTotalCents,1599*units);
+    } finally {await mongo.close()}
     assert.equal(saved.items[0].variationId,'AS4OJS33FJEHZMJ5W24IJ6TV');
-    await expect(page.getByText(/1 × Herbal Vibe.*\$15\.99 each/)).toBeVisible();
+    await expect(page.getByText(units===2?/2 × Herbal Vibe.*\$15\.99 each/:/1 × Herbal Vibe.*\$15\.99 each/)).toBeVisible();
     await expect(page.getByRole('link',{name:'Check the current menu for another request'})).toHaveAttribute('href','/weekly-menu');
     await check(page);
     console.log('QA viewport',width,'testing 64 oz inquiry at Serenbe');
@@ -182,7 +205,24 @@ try {
     await retry.click();
     await expect(inquiry.getByRole('button',{name:'Receipt unconfirmed'})).toBeDisabled();
     await expect(inquiry.getByText(/check with us by email/)).toBeVisible();
-    console.log('PASS storefront loopback',width,'delivery $15.99, return link, conflicting size, 64 oz Serenbe $47.96, two receipts');
+    console.log('Verified delivery, receipt, replay, conflict and independent readback',width,units);
+    await go(page,'/explore/learn');
+    const guide=page.getByRole('link',{name:/Sea moss in a drink/});
+    await position(page,guide);
+    await guide.click();
+    await expect(page.getByRole('link',{name:'Explore Melon Rita'})).toHaveAttribute('href','/product/melon-rita');
+    await check(page);
+    await page.route(origin+'/api/quiz',r=>r.fulfill({status:503,json:{success:false}}));
+    await go(page,'/quiz');
+    const save=page.getByRole('button',{name:'Save my results'});
+    const address=page.getByLabel('Email for saving results');
+    await address.fill(email);
+    await position(page,save);
+    await save.click();
+    await expect(page.getByText(/could not confirm the save/)).toBeVisible();
+    await expect(page.getByText(/Results saved/)).toHaveCount(0);
+    await check(page);
+    console.log('PASS storefront loopback',width,'request replay, two receipts, guide and quiz outage');
     await context.close();
   }
 } finally {await browser.close();}

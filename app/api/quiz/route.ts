@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
 
   const { customer, answers } = parsed.data;
   const recommendation = getQuizRecommendation(answers);
+  if (!recommendation) return NextResponse.json({ success:false, error:'No verified match' }, {status:422});
   const quizId = randomUUID();
   const now = new Date();
   const normalizedEmail = customer.email.toLowerCase().trim();
@@ -53,8 +54,8 @@ export async function POST(request: NextRequest) {
       answers,
       recommendations: {
         primary: recommendation.primary.id,
-        backup: recommendation.backup.id,
-        bundle: recommendation.bundle.id,
+        backup: recommendation.backup?.id ?? null,
+        bundle: recommendation.bundle?.id ?? null,
         reason: recommendation.reason,
       },
       source: 'product_quiz',
@@ -62,27 +63,10 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     });
 
-    await db.collection('lead_intents').updateOne(
-      { email: normalizedEmail, intent: 'product_quiz' },
-      {
-        $set: {
-          email: normalizedEmail,
-          name: customer.name?.trim() || null,
-          intent: 'product_quiz',
-          source: 'quiz',
-          metadata: { answers, recommendation: recommendation.primary.id },
-          updatedAt: now,
-          status: 'new',
-        },
-        $setOnInsert: { id: randomUUID(), createdAt: now },
-      },
-      { upsert: true }
-    );
-  } catch (error) {
-    logger.warn('Quiz', 'Quiz completed but persistence failed', {
-      quizId,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    // A quiz save is not consent to create a marketing lead.
+  } catch {
+    logger.warn('Quiz', 'Could not confirm quiz persistence', { quizId });
+    return NextResponse.json({success:false, error:'Could not confirm the save.'}, {status:503});
   }
 
   return NextResponse.json({ success: true, quizId, recommendation });
