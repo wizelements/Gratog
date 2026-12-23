@@ -55,7 +55,7 @@ export function PWADiagnostics() {
     return null;
   }
 
-  // Only show in development or if explicitly enabled
+  // Keep diagnostics in document flow so they never cover a mobile form.
   const showDiagnostics = process.env.NODE_ENV === 'development' || 
     new URLSearchParams(window.location.search).has('pwa-debug');
 
@@ -64,7 +64,7 @@ export function PWADiagnostics() {
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-[9999] bg-white border border-gray-300 rounded-lg shadow-lg p-4 text-xs font-mono max-w-md max-h-96 overflow-y-auto">
+    <div className="relative mx-auto my-4 w-full break-words bg-white border border-gray-300 rounded-lg shadow-lg p-4 text-xs font-mono max-w-md max-h-96 overflow-y-auto">
       <h3 className="font-bold mb-2">PWA Status</h3>
       <div className="space-y-1 text-gray-600">
         {Object.entries(status).map(([key, value]) => (

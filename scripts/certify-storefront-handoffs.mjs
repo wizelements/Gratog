@@ -25,16 +25,9 @@ async function go(page,path) {
   const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:90000});
   assert.equal(response?.status(),200);
 }
-// Next development mode alone forces PWADiagnostics over the lower half of a phone.
-// Move only that read-only debug panel into normal flow. Keep real navigation,
-// cookie prompts, submission controls and all Playwright actionability checks.
+// Scroll normally and retain real hit testing for every control.
 async function position(page,target) {
-  const panel=page.getByRole('heading',{name:'PWA Status',exact:true});
-  if (await panel.count()) await panel.evaluate(el=>{
-    const debug=el.parentElement;
-    if(debug?.classList.contains('z-[9999]') && !debug.querySelector('button,input,a'))
-      debug.style.position='static';
-  });
+  await expect(target).toBeVisible();
   await target.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
 }
 async function submit(page,button,path) {
@@ -225,6 +218,7 @@ try {
     const save=page.getByRole('button',{name:'Save my results'});
     const address=page.getByLabel('Email for saving results');
     const avoid=page.getByRole('button',{name:'ginger',exact:true});
+    await expect(avoid).toBeEnabled();
     await position(page,avoid);
     await avoid.click();
     await expect(avoid).toHaveAttribute('aria-pressed','true');
