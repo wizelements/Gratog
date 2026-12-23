@@ -69,6 +69,16 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); expect(noNetwork).not.toHaveBeenCalled(); });
 
+it('keeps the pre-provisioned preview contact inbox free of schema writes',async()=>{
+  vi.stubEnv('GRATOG_SCHEMA_READY','1');
+  const execute=vi.fn();
+  await ensureContactInbox({execute});
+  expect(execute).not.toHaveBeenCalled();
+  vi.stubEnv('GRATOG_SCHEMA_READY','0');
+  await ensureContactInbox({execute});
+  expect(execute).toHaveBeenCalledOnce();
+});
+
 it('rejects mixed bindings and lookalike hosts before opening a client', async () => {
   for (const extra of [{TURSO_DATABASE_URL:'libsql://example.invalid'},{TURSO_AUTH_TOKEN:'fixture'},
     {TURSO_STAGING_DATABASE_URL:certificationUrl+'.example.invalid'},{TURSO_STAGING_DATABASE_URL:'libsql://staging.invalid'},

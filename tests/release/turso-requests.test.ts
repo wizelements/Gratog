@@ -16,6 +16,7 @@ vi.mock('@/lib/auth/turso-admin-store.mjs',()=>({
 }));
 vi.mock('@/lib/logger',()=>({logger:{info:vi.fn(),error:vi.fn(),warn:vi.fn()}}));
 vi.mock('@/lib/commerce/request-notifications',()=>({acknowledgeRequest:state.ack,alertRequestOwner:state.owner}));
+import { POST as receipt } from '@/app/api/order-requests/message/route';
 import { POST } from '@/app/api/order-requests/route';
 import { GET, PATCH } from '@/app/api/admin/nonmarket-order-requests/route';
 import { checkCartLine, reviewCartSelection, readRequestLink } from '@/lib/commerce/request-options';
@@ -43,6 +44,16 @@ function edit(requestId:string,action:string,csrf=true,version=0){
     headers:{'content-type':'application/json',...(csrf?{'x-csrf-token':'test-only',cookie:'admin_csrf=test-only'}:{})}}));
 }
 describe('No-charge request, receipt and authorized merchant queue',()=>{
+  it('isolates the receipt limit from a retried submission and still caps receipt attempts',async()=>{
+    const call=()=>new NextRequest('https://example.invalid/api/order-requests/message',{
+      method:'POST',headers:{'content-type':'application/json','x-real-ip':'198.51.100.45','x-forwarded-for':'198.51.100.45'},
+      body:JSON.stringify({action:'review',requestId:'bad'})});
+    for(let i=0;i<4;i++)await POST(call());
+    for(let i=0;i<8;i++)expect((await receipt(call())).status).toBe(404);
+    const limited=await receipt(call());
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).toBe('60');
+  });
   it('rejects stale prices, unsupported sizes, invalid quantities, archived items and market substitution before persistence',async()=>{
     const invalid=[
       { ...line,expectedUnitPriceCents:4796 },{ ...line,expectedUnitPriceCents:undefined },

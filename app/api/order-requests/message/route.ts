@@ -17,8 +17,12 @@ const fail = (code: string, error: string, status = 422) =>
  * the native Square Online-only Text Us widget cannot run on Vercel.
  */
 export async function POST(request: NextRequest) {
-  const throttle = await rateLimitByIp(request, 8);
-  if (!throttle.ok) return fail('RATE_LIMITED', 'Too many messages. Please try again later.', 429);
+  const throttle = await rateLimitByIp(request, 8, 'receipt');
+  if (!throttle.ok) {
+    const response = fail('RATE_LIMITED', 'Please wait a minute before checking or sending another note.', 429);
+    response.headers.set('Retry-After', '60');
+    return response;
+  }
 
   let body: any;
   try { body = await request.json(); } catch { return fail('INVALID_JSON', 'Invalid message.', 400); }

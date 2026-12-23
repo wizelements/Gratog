@@ -189,6 +189,14 @@ try {
     await position(page,back);
     await back.click();
     await page.getByRole('heading',{name:'The weekly menu is being confirmed'}).waitFor();
+    await go(page,'/order-request');
+    await page.locator('summary').filter({hasText:'Check your quote'}).click();
+    await page.getByLabel('Private receipt code',{exact:true}).fill(saved.requestId.slice(-64));
+    await page.getByLabel('Request email',{exact:true}).fill(email);
+    await page.getByRole('button',{name:'Check status and quote'}).click();
+    await expect(page.getByText(/Your request is under review/)).toBeVisible();
+    assert(!page.url().includes(saved.requestId.slice(-64)));
+    assert(!page.url().includes(email));
     console.log('QA viewport',width,'testing 64 oz inquiry at Serenbe');
     await go(page,'/order-request?product=kissed-by-gods&market=serenbe&size=64oz&price=47.96');
     const ask=page.getByRole('link',{name:'Ask us about availability'});
