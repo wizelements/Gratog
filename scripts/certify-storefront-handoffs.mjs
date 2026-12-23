@@ -193,7 +193,9 @@ try {
     await page.locator('summary').filter({hasText:'Check your quote'}).click();
     await page.getByLabel('Private receipt code',{exact:true}).fill(saved.requestId.slice(-64));
     await page.getByLabel('Request email',{exact:true}).fill(email);
-    await page.getByRole('button',{name:'Check status and quote'}).click();
+    const checkStatus=page.getByRole('button',{name:'Check status and quote'});
+    await position(page,checkStatus);
+    await checkStatus.click();
     await expect(page.getByText(/Your request is under review/)).toBeVisible();
     assert(!page.url().includes(saved.requestId.slice(-64)));
     assert(!page.url().includes(email));

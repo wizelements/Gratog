@@ -219,7 +219,7 @@ function Form() {
     </section>;
   }
   return <main className="min-h-screen bg-[#faf8f2] px-4 py-8 text-stone-950">
-    <ReopenReceipt/>
+    {hydrated&&<ReopenReceipt/>}
     <form onSubmit={send} className="mx-auto max-w-2xl space-y-7">
       <header>
         <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>

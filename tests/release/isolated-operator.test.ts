@@ -150,7 +150,13 @@ it('checks the current session, reads both inboxes, rejects missing CSRF and res
     expect((await (await current()).json()).menu).toBeNull();
     const change=(action:string, version:string)=>saveMenu(request('menus',both,
       {action,menuId:draft.id,expectedUpdatedAt:version},key));
+    await state.db.execute(`INSERT INTO menus (id,title,image_url,week_start,week_end,active,archived,created_at,updated_at)
+      VALUES ('legacy','Old menu','fixture','2026-09-14T12:00:00.000Z','2026-09-20T12:00:00.000Z',1,0,'old','old')`);
+    await state.db.execute("UPDATE menus SET week_end='unknown' WHERE id='legacy'");
+    expect((await change('publish',draft.updatedAt)).status).toBe(409);
+    await state.db.execute("UPDATE menus SET week_end='2026-09-20T12:00:00.000Z' WHERE id='legacy'");
     const published=await change('publish',draft.updatedAt);
+    expect((await state.db.execute("SELECT updated_at FROM menus WHERE id='legacy'")).rows[0].updated_at).toBe('old');
     expect(published.status).toBe(200);
     expect((await (await current()).json()).menu.linkedProducts).toEqual(['calm-waters']);
     expect((await change('unpublish',draft.updatedAt)).status).toBe(409);
