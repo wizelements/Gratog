@@ -165,7 +165,48 @@ try {
     await expect(send).toBeDisabled();
     await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
+    // Lose a real committed response on the phone-width path. The retry
+    // must survive reload without retaining the buyer's contact details.
+    let original;
+    if(width===390){
+      const endpoint=origin+'/api/order-requests';
+      let posts=0;
+      await page.route(endpoint,async route=>{
+        posts++;
+        const committed=await route.fetch({maxRedirects:0});
+        original=await committed.json();
+        original.httpStatus=committed.status();
+        await route.abort('connectionreset');
+      });
+      await position(page,send);
+      await send.evaluate(button=>{button.click();button.click()});
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      assert.equal(posts,1);
+      assert.equal(original.httpStatus,201);
+      assert.equal(original.emailStatus,'unavailable');
+      await page.unroute(endpoint);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      await expect(qty).toHaveValue('1');
+      await expect(form.locator('select')).toHaveValue('delivery');
+      await expect(form.getByRole('checkbox')).not.toBeChecked();
+      for(const [label,value] of [['Name','Browser Fixture'],['Email',email],['Street address','123 Example Street'],
+        ['City','Atlanta'],['ZIP code','30315'],['Requested delivery window','12-15']]){
+        const input=form.getByLabel(label,{exact:true});
+        await expect(input).toHaveValue('');
+        await input.fill(value);
+      }
+      await position(page,form.getByRole('checkbox'));
+      await form.getByRole('checkbox').check();
+      await expect(send).toBeEnabled();
+    }
     const saved=await submit(page,send,'/api/order-requests');
+    if(original){
+      assert.equal(saved.requestId,original.requestId);
+      const unique=await db.execute({sql:"SELECT count(*) AS n FROM tog_order_requests WHERE json_extract(payload,'$.customer.email')=?",args:[email]});
+      assert.equal(unique.rows[0].n,1);
+      console.log('PASS duplicate submit, committed response lost, reload and retry returned one uncharged receipt');
+    }
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
     assert.equal(saved.paymentStatus,'not_charged');

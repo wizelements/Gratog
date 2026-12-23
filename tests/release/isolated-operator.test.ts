@@ -18,6 +18,7 @@ import { requestDatabase } from '@/lib/commerce/request-database.mjs';
 import { getTursoAdminClient } from '@/lib/auth/turso-admin-store.mjs';
 import { sendTursoAdminResetEmail } from '@/lib/auth/turso-admin-mailer.mjs';
 import { POST as login } from '@/app/api/admin/auth/login/route';
+import { POST as guest } from '@/app/api/order-requests/message/route';
 import { GET as me } from '@/app/api/admin/auth/me/route';
 import { GET as csrf } from '@/app/api/admin/auth/csrf/route';
 import { POST as logout } from '@/app/api/admin/auth/logout/route';
@@ -55,7 +56,7 @@ beforeAll(async () => {
   await ensureContactInbox(db);
   await ensureRequests(db);
   await saveContactMessage(db,{id:randomUUID(),name:'Test',email:'guest@example.invalid',subject:'Inquiry',message:'64 oz at Serenbe',createdAt:Date.now()});
-  await saveRequest(db,{_id:id, requestHash:'fixture', createdAt:new Date(), merchandiseTotalCents:1599,
+  await saveRequest(db,{_id:id, requestHash:'fixture', customer:{email:'guest@example.invalid'}, createdAt:new Date(), merchandiseTotalCents:1599,
     status:'awaiting_merchant_review',capacityReserved:false,paymentStatus:'not_charged'});
 });
 afterAll(async () => {
@@ -126,13 +127,40 @@ it('checks the current session, reads both inboxes, rejects missing CSRF and res
   expect((await status(request(orders,both,data,key,'PATCH'))).status).toBe(200);
   expect((await state.db.execute('SELECT count(*) n FROM tog_admin_users')).rows[0].n).toBe(1);
   expect((await status(request(orders,both,data,key,'PATCH'))).status).toBe(409);
-  for(const [version,action] of ['correction','availability','quote'].entries()){
-    const edit={...data,version:version+1,action,...(action==='quote'?{quote:{taxCents:100,feeCents:200}}:{})};
-    expect((await status(request(orders,both,edit,key,'PATCH'))).status).toBe(200);
-  }
-  const verified=(await (await list(request(orders,both))).json()).requests[0];
+  const second={email:'second@example.invalid',password:randomUUID()};
+  await state.db.execute({sql:'INSERT INTO tog_admin_users VALUES (?,?,?,?,?,1,1,0,NULL)',args:['second',second.email,'Second operator','admin',await bcrypt.hash(second.password,6)]});
+  const signed2=await login(request('auth/login','',second));
+  expect(signed2.status).toBe(200);
+  const key2=signed2.cookies.get('admin_csrf')!.value;
+  const both2='admin_token='+signed2.cookies.get('admin_token')!.value+'; admin_csrf='+key2;
+  expect((await status(request(orders,both2,data,key2,'PATCH'))).status).toBe(409);
+  const review=(action:string,version:number)=>status(request(orders,both,{
+    ...data,action,version,...(action==='quote'?{quote:{taxCents:100,feeCents:200}}:{})
+  },key,'PATCH'));
+  const buyer=(payload:Record<string,unknown>)=>guest(new NextRequest('https://example.invalid/api/order-requests/message',{
+    method:'POST',headers:{'content-type':'application/json','x-real-ip':'198.51.100.51'},
+    body:JSON.stringify({requestId:id,email:'guest@example.invalid',...payload})
+  }));
+  expect((await review('correction',1)).status).toBe(200);
+  const reply={message:'Please confirm my pickup time.',messageId:randomUUID()};
+  expect((await buyer(reply)).status).toBe(201);
+  expect(await (await buyer(reply)).json()).toMatchObject({duplicate:true,squareSmsSent:false});
+  expect((await buyer({...reply,message:'Changed note'})).status).toBe(409);
+  expect((await review('availability',2)).status).toBe(409);
+  expect((await review('availability',3)).status).toBe(200);
+  expect((await review('quote',4)).status).toBe(200);
+  const verified=(await (await list(request(orders,both2))).json()).requests[0];
   expect(verified.finalQuote.totalCents).toBe(1899);
   expect(verified.reviewHistory.length).toBe(4);
+  expect(verified.customerMessages).toHaveLength(1);
+  expect(verified.reviewHistory.every((r:any)=>r.notificationSent===false)).toBe(true);
+  expect((await buyer({action:'review',email:'other@example.invalid'})).status).toBe(404);
+  const receipt=await (await buyer({action:'review'})).json();
+  expect(receipt).toMatchObject({status:'quoted',quote:{totalCents:1899},updatedAt:verified.lastMerchantActionAt});
+  expect(receipt).not.toHaveProperty('reviewHistory');
+  expect((await review('decline',5)).status).toBe(200);
+  expect(await (await buyer({action:'review'})).json()).toMatchObject({status:'declined',quote:null});
+  expect((await review('quote',6)).status).toBe(409);
   // Use this same authenticated session to publish and withdraw a dated week.
   await state.db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, name TEXT, slug TEXT, active INTEGER)');
   await state.db.executeMultiple(await readFile(new URL('../../db/migrations/0031_weekly_menu_model.sql',import.meta.url),'utf8'));
