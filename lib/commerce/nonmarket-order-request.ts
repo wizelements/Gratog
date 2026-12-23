@@ -127,7 +127,9 @@ export function validatedRequest(input: any) {
   requireValid(methodCheck.valid, methodCheck.code || 'FULFILLMENT_INVALID',
     methodCheck.message || 'Complete your fulfillment details.');
   if (fulfillmentType !== 'pickup') {
-    const geo = validateGeorgiaDestination(address);
+    const geo = validateGeorgiaDestination({
+      ...address, country:input.address?.country, countryCode:input.address?.countryCode,
+    });
     requireValid(geo.valid, geo.code || 'GEORGIA_ONLY',
       geo.message || 'Delivery and shipping requests must have a Georgia address.');
   }

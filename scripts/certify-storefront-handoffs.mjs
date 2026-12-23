@@ -181,10 +181,17 @@ try {
     await expect(send).toBeDisabled();
     await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
-    // Lose a real committed response on the phone-width path. The retry
-    // must survive reload without retaining the buyer's contact details.
+    const zip=form.getByLabel('ZIP code',{exact:true});
+    await zip.fill('10001');
+    await expect(send).toBeDisabled();
+    await expect(form.locator('#destination-error')).toContainText('Georgia');
+    await zip.fill('30315');
+    await expect(send).toBeEnabled();
     if(width===1365){
       // Exercise the real error response from a blocked insert on disposable SQLite.
+      // Other fixtures share this database. Check both the baseline and this buyer.
+      const countOrders=async()=>Number((await db.execute('SELECT count(*) n FROM tog_order_requests')).rows[0].n);
+      const baseline=await countOrders();
       await db.execute("CREATE TRIGGER fail_request BEFORE INSERT ON tog_order_requests BEGIN SELECT RAISE(ABORT,'simulated write outage'); END");
       try{
         await position(page,send);
@@ -194,10 +201,13 @@ try {
         await expect(form.getByLabel('Email',{exact:true})).toHaveValue(email);
         await expect(form.getByLabel('Street address',{exact:true})).toHaveValue('123 Example Street');
         await expect(qty).toHaveValue('1');
-        assert.equal((await db.execute('SELECT count(*) n FROM tog_order_requests')).rows[0].n,0);
+        assert.equal(await countOrders(),baseline);
+        const attempts=await db.execute({sql:"SELECT count(*) AS n FROM tog_order_requests WHERE json_extract(payload,'$.customer.email')=?",args:[email]});
+        assert.equal(Number(attempts.rows[0].n),0);
         console.log('PASS failed insert returned 503, retained the draft and stored no order');
       }finally{await db.execute('DROP TRIGGER fail_request');}
     }
+    // Lose a committed response at phone width and retry after a reload.
     let original;
     if(width===390){
       const endpoint=origin+'/api/order-requests';

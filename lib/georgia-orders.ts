@@ -29,8 +29,10 @@ export function validateGeorgiaDestination(address: DestinationAddress | null | 
   }
   const state = String(address.state).trim().toUpperCase();
   const zip = String(address.zip).trim();
-  const country = String(address.countryCode || address.country || 'US').trim().toUpperCase();
-  const countryOk = ['US', 'USA', 'UNITED STATES', 'UNITED STATES OF AMERICA'].includes(country);
+  const countryOk = [address.countryCode, address.country]
+    .filter(value => value != null && value !== '')
+    .every(value => typeof value === 'string' &&
+      ['US', 'USA', 'UNITED STATES', 'UNITED STATES OF AMERICA'].includes(value.trim().toUpperCase()));
   const zipFormatOk = /^\d{5}(?:-\d{4})?$/.test(zip);
   const prefix = Number(zip.slice(0, 3));
   // USPS Georgia ZIP prefix blocks: 300–319 and 398–399.

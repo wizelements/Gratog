@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
 import { marketInquiryOnly, readRequestLink, requestOption, requestProductKey } from '@/lib/commerce/request-options';
+import { validateGeorgiaDestination } from '@/lib/georgia-orders';
 import { approvedUnitPriceCents } from '@/lib/merchant-pricing';
 import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
@@ -128,9 +129,11 @@ function Form() {
   const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const quantitiesValid=Object.values(quantities).every(q=>Number.isSafeInteger(q)&&q>=0&&q<=32)
     && items.reduce((sum,item)=>sum+item.quantity,0)<=96;
+  const destination=validateGeorgiaDestination(address);
+  const showDestinationError=Boolean(address.zip&&!destination.valid);
   const ready=hydrated&&quantitiesValid&&consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
     (method==='pickup'?Boolean(date):
-      Boolean(address.street&&address.city&&address.zip&&(method==='shipping'||window)));
+      Boolean(address.street.trim()&&address.city.trim()&&destination.valid&&(method==='shipping'||window)));
   async function send(event:FormEvent) {
     event.preventDefault();
     if (!ready||inFlight.current) return;
@@ -286,8 +289,9 @@ function Form() {
           :<div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="sm:col-span-2 text-sm font-semibold">Street address<input required className={inputClass} value={address.street} onChange={e=>setAddress(a=>({...a,street:e.target.value}))}/></label>
               <label className="text-sm font-semibold">City<input required className={inputClass} value={address.city} onChange={e=>setAddress(a=>({...a,city:e.target.value}))}/></label>
-              <label className="text-sm font-semibold">State<input required className={inputClass} value={address.state} onChange={e=>setAddress(a=>({...a,state:e.target.value}))}/></label>
-              <label className="text-sm font-semibold">ZIP code<input required className={inputClass} value={address.zip} onChange={e=>setAddress(a=>({...a,zip:e.target.value}))}/></label>
+              <label className="text-sm font-semibold">State<input required className={inputClass} aria-invalid={showDestinationError} aria-describedby={showDestinationError?'destination-error':undefined} value={address.state} onChange={e=>setAddress(a=>({...a,state:e.target.value}))}/></label>
+              <label className="text-sm font-semibold">ZIP code<input required className={inputClass} aria-invalid={showDestinationError} aria-describedby={showDestinationError?'destination-error':undefined} value={address.zip} onChange={e=>setAddress(a=>({...a,zip:e.target.value}))}/></label>
+              {showDestinationError&&<p id="destination-error" role="status" className="text-sm text-amber-900 sm:col-span-2">{destination.message}</p>}
               {method==='delivery'&&<label className="text-sm font-semibold">Requested delivery window<input required className={inputClass} placeholder="e.g., Monday afternoon" value={window} onChange={e=>setWindow(e.target.value)}/></label>}
               <p className="text-xs text-stone-600 sm:col-span-2">We’ll check delivery or shipping availability and confirm any fees before you pay.</p>
             </div>}

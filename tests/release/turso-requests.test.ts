@@ -54,6 +54,16 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
     expect(limited.status).toBe(429);
     expect(limited.headers.get('Retry-After')).toBe('60');
   });
+  it.each([
+    ['delivery',{country:'CA'}],['shipping',{countryCode:'US',country:'Canada'}],
+    ['delivery',{state:'AL'}],['shipping',{zip:'10001'}],
+  ] as const)('blocks conflicting %s destination %j before saving',async(fulfillmentType,extra)=>{
+    const response=await post({...valid,requestId:randomUUID(),fulfillmentType,address:{...valid.address,...extra}});
+    expect(response.status).toBe(422);
+    if ('country' in extra) expect((await response.json()).code).toBe('GEORGIA_ONLY');
+    expect(state.ack).not.toHaveBeenCalled();
+    expect(state.owner).not.toHaveBeenCalled();
+  });
   it('rejects stale prices, unsupported sizes, invalid quantities, archived items and market substitution before persistence',async()=>{
     const invalid=[
       { ...line,expectedUnitPriceCents:4796 },{ ...line,expectedUnitPriceCents:undefined },
