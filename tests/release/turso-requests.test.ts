@@ -38,8 +38,8 @@ const post=(body:unknown)=>POST(new NextRequest('http://localhost/api/order-requ
   headers:{'content-type':'application/json','x-real-ip':'192.0.2.'+(++n)}}));
 const base='http://localhost/api/admin/nonmarket-order-requests';
 const inbox=()=>GET(new NextRequest(base));
-function edit(requestId:string,status:string,csrf=true){
-  return PATCH(new NextRequest(base,{method:'PATCH',body:JSON.stringify({requestId,status}),
+function edit(requestId:string,action:string,csrf=true,version=0){
+  return PATCH(new NextRequest(base,{method:'PATCH',body:JSON.stringify(action==='paid'?{requestId,status:'paid'}:{requestId,action,version,note:'Operator verification'}),
     headers:{'content-type':'application/json',...(csrf?{'x-csrf-token':'test-only',cookie:'admin_csrf=test-only'}:{})}}));
 }
 describe('No-charge request, receipt and authorized merchant queue',()=>{
@@ -80,14 +80,15 @@ describe('No-charge request, receipt and authorized merchant queue',()=>{
       deliveryTimeSlot:'12-15',squareOrderId:null,squarePaymentId:null,customerContact:{email:{deliveryVerified:false}}});
     expect(row.requestHash).toBeUndefined();
     expect(row.items).toEqual(data.items);
-    expect((await edit(row._id,'contacting_customer',false)).status).toBe(403);
+    expect((await edit(row._id,'claim',false)).status).toBe(403);
     state.role='viewer';
-    expect((await edit(row._id,'contacting_customer')).status).toBe(403);
+    expect((await edit(row._id,'claim')).status).toBe(403);
     state.role='admin';
     expect((await edit(row._id,'paid')).status).toBe(422);
-    expect((await edit(row._id,'contacting_customer')).status).toBe(200);
-    expect((await edit(row._id,'declined')).status).toBe(200);
-    expect((await edit(row._id,'contacting_customer')).status).toBe(409);
+    expect((await edit(row._id,'claim')).status).toBe(200);
+    expect((await edit(row._id,'decline',true,1)).status).toBe(200);
+    expect((await edit(row._id,'claim',true,2)).status).toBe(409);
+    expect((await edit(row._id,'claim')).status).toBe(409);
   });
   it('persists one row on concurrent retries, denies paid transitions and never stores a charged record',async()=>{
     const request={...valid,requestId:randomUUID()};

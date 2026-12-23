@@ -42,6 +42,7 @@ export const GET=withAdminMiddleware(async(request)=>{
 export const PATCH=withAdminMiddleware(async(request)=>{
   let body:any;
   try{body=await request.json();}catch{return fail('INVALID_JSON',400);}
+  if(body?.paymentStatus||body?.status)return fail('STATUS_REQUIRES_PAYMENT_VERIFICATION');
   const parsed=reviewSchema.safeParse(body);
   if(!parsed.success)return fail('INVALID_REVIEW');
   try{
