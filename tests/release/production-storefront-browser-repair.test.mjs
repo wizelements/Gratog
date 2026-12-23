@@ -15,7 +15,7 @@ test('market day label uses a stable initial hydration render', () => {
   const market = src('app/markets/page.tsx');
   if (market.includes('data-market-status="inquiry-only"')) {
     // Static pickup guidance must not be replaced by a calculated visit after hydration.
-    assert.match(market, /Our next pickup date, time and address are unconfirmed\./);
+    assert.match(market, /\{SERENBE_PICKUP\}/);
     assert.doesNotMatch(market, /nextMarketLabel|getNextMarketLabel|Next:|new Date\(|Date\.now\(|\/api\/markets|getActiveMarketPickups|dayOfWeek|recurrence/i);
     return;
   }
@@ -30,7 +30,15 @@ test('Serenbe offers an editable pickup inquiry without announcing an event', ()
   assert.match(market, /data-market-status="inquiry-only"/);
   assert.match(market, /const pickupInquiry = marketContactHref\(null, 'serenbe'\)/);
   assert.match(market, /href=\{pickupInquiry\}>Ask about Serenbe pickup<\/Link>/);
-  const hours = 'Regular market hours, 9:00 AM – 12:00 PM. Confirm our next visit and pickup location before traveling.';
+  const hours = '{SERENBE_PICKUP}';
+  const policy = src('data/serenbe-pickup.ts');
+  assert.match(policy, /every Saturday, 9:00 AM – 12:00 PM Eastern, unless the market or our team has a scheduling conflict/);
+  assert.match(policy, /Confirm your pickup date and meeting point with us before traveling/);
+  assert.doesNotMatch(policy, /10950|Hutcheson Ferry|Next:|new Date|[0-9]{4}-[0-9]{2}-[0-9]{2}/);
+  for (const page of ['app/markets/page.tsx', 'app/order-request/page.tsx', 'app/preorder/PreorderClientPage.tsx', 'app/m/[market]/page.tsx', 'components/weekly-menu/WeeklyMenuPage.tsx']) {
+    assert.ok(src(page).includes("from '@/data/serenbe-pickup'"), page);
+    assert.equal(src(page).split('SERENBE_PICKUP').length, 3, page);
+  }
   assert.match(market, /<aside aria-labelledby="serenbe-hours"[\s\S]*?>Serenbe Farmers Market<\/h2>/);
   assert.equal(market.split(hours).length, 2, 'One clearly qualified regular-hours reference');
   const other = market.replace(hours, '');

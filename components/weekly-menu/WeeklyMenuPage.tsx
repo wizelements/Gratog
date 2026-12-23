@@ -1,5 +1,6 @@
 'use client';
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { publishedSelection } from '@/lib/menus/public-selection';
@@ -218,6 +219,9 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
           <div className="rounded-[2rem] border border-emerald-900/10 bg-white p-6 shadow-sm sm:p-8">
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-700">Market pickup</p>
             <h2 className="mt-2 text-2xl font-semibold text-stone-950">Ask about market pickup.</h2>
+            {markets.some(market => market.id === 'serenbe') && (
+              <p className="mt-3 text-sm leading-relaxed text-stone-700">{SERENBE_PICKUP}</p>
+            )}
             <div className="mt-5 grid gap-3">
               {markets.map((market) => (
                 <div key={market.id} className="flex items-center justify-between rounded-2xl border border-stone-100 bg-stone-50 p-4">

@@ -1,5 +1,6 @@
 // Exercise only the existing job's disposable loopback server, without credentials.
 // The production database and provider code are untouched.
+import { MongoClient } from 'mongodb';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 // Cold Next development routes compile on first navigation. Give assertions
 // the same deadline as page actions, while requiring the exact field values.
@@ -16,12 +17,14 @@ if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONME
    env.MONGO_URL!==env.MONGODB_URI || forbidden.some(key=>env[key]) || !env.GITHUB_ACTIONS) {
   throw Error('Isolated CI loopback required');
 }
+const mongo=new MongoClient(env.MONGODB_URI,{serverSelectionTimeoutMS:10000});
+const orders=mongo.db().collection('nonmarket_order_requests');
 const browser=await chromium.launch({channel:'chrome'});
 async function check(page) {
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 }
 async function go(page,path) {
-  const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:90000});
+  const response=await page.goto(origin+path,{waitUntil:'load',timeout:90000});
   assert.equal(response?.status(),200);
 }
 // Next development mode alone forces PWADiagnostics over the lower half of a phone.
@@ -52,12 +55,24 @@ try {
     const context=await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
     await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     const page=await context.newPage();
-    page.on('pageerror', error => console.log('Browser error class',error.name));
+    const browserErrors=[];
+    page.on('pageerror',error=>{
+      // A visible receipt is insufficient if the page threw while loading.
+      const detail=[error.name,error.message.slice(0,120),new URL(page.url()).pathname,
+        error.stack?.split('\n')[1]?.trim().slice(0,150)];
+      console.log('Uncaught browser error',JSON.stringify(detail));
+      browserErrors.push(detail);
+    });
     page.setDefaultTimeout(45000);
     const email='qa-'+randomUUID()+'@example.invalid';
     console.log('QA viewport',width,'checking undated favorites and market availability');
     const weeklyUrl=origin+'/api/menus/current';
     await page.route(weeklyUrl,r=>r.fulfill({json:{success:true,menu:null}}));
+    await go(page,'/markets');
+    const guidance=page.locator('[data-market-status="inquiry-only"]');
+    await expect(guidance).toContainText('every Saturday, 9:00 AM – 12:00 PM Eastern');
+    await expect(guidance).toContainText('unless the market or our team has a scheduling conflict');
+    await expect(guidance).not.toContainText(/Next:|10950 Hutcheson/);
     await go(page,'/weekly-menu');
     await expect(page.getByRole('heading',{name:'Market favorites',exact:true})).toBeVisible();
     const favorite=page.getByRole('link',{name:'Ask about Gracious Roots',exact:true});
@@ -95,7 +110,11 @@ try {
     await go(page,'/preorder?product=gracious-roots&marketId=serenbe');
     const feed=await observed;
     assert.equal(feed.status(),200);
-    assert.ok((await feed.json()).markets.some(m=>m.id==='serenbe' && m.isActive===true));
+    const serenbe=(await feed.json()).markets.find(m=>m.id==='serenbe' && m.isActive===true);
+    assert.equal(serenbe.pickupStatus,'inquiry_only');
+    assert.match(serenbe.pickupPolicy,/every Saturday.*scheduling conflict/);
+    for (const key of ['address','addressLine','mapsUrl','parkingNotes']) assert.equal(serenbe[key],'');
+    await expect(marketPage).toContainText(serenbe.pickupPolicy);
     await expect(marketPage.getByRole('heading',{name:'Serenbe Farmers Market',exact:true})).toBeVisible({timeout:45000});
     await expect(marketPage).toContainText('No products are available to reserve online right now.');
     await expect(emptyLink).toHaveAttribute('href',marketQuestion,{timeout:45000});
@@ -122,6 +141,7 @@ try {
     const form=page.locator('form').filter({has:page.getByLabel('Quantity of Herbal Vibe')});
     await expect(form.getByLabel('Quantity of Herbal Vibe')).toHaveValue('1');
     await expect(form.locator('select')).toHaveValue('delivery');
+    await expect(form).toContainText('unless the market or our team has a scheduling conflict');
     await expect(form).toContainText('Items subtotal: $15.99');
     await check(page);
     const send=form.getByRole('button',{name:/Send my order details/});
@@ -149,7 +169,82 @@ try {
     await expect(send).toBeDisabled();
     await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
+    const zip=form.getByLabel('ZIP code',{exact:true});
+    await zip.fill('10001');
+    await expect(send).toBeDisabled();
+    await expect(form.locator('#destination-error')).toContainText('Georgia');
+    await zip.fill('30315');
+    await expect(send).toBeEnabled();
+
+    await qty.fill('1.5');
+    await expect(send).toBeDisabled();
+    await expect(form.getByText(/Enter whole quantities/)).toBeVisible();
+    await qty.fill('1');
+    await form.locator('select').selectOption('pickup');
+    await form.locator('input[type=date]').fill('2020-01-07');
+    await expect(form.getByText(/Choose an upcoming Monday/)).toBeVisible();
+    await expect(send).toBeDisabled();
+    await form.locator('select').selectOption('delivery');
+    await expect(send).toBeEnabled();
+    if(width===1365){
+      const endpoint=origin+'/api/order-requests';
+      await page.route(endpoint,route=>route.fulfill({status:503,json:{success:false,error:'Temporarily unavailable'}}),{times:1});
+      await position(page,send);
+      await send.click();
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      await expect(form.getByLabel('Email',{exact:true})).toHaveValue(email);
+      await expect(form.getByLabel('Street address',{exact:true})).toHaveValue('123 Example Street');
+      assert.equal(await orders.countDocuments({'customer.email':email}),0);
+      console.log('PASS failed response preserved draft and no database record');
+    }
+    // Lose a committed response at phone width and retry after a reload.
+    let original;
+    if(width===390){
+      const endpoint=origin+'/api/order-requests';
+      let posts=0;
+      await page.route(endpoint,async route=>{
+        posts++;
+        const committed=await route.fetch({maxRedirects:0});
+        original=await committed.json();
+        original.httpStatus=committed.status();
+        await route.abort('connectionreset');
+      });
+      await position(page,send);
+      await send.evaluate(button=>{button.click();button.click()});
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      assert.equal(posts,1);
+      assert.equal(original.httpStatus,201);
+      assert.equal(original.emailStatus,'unavailable');
+      await page.unroute(endpoint);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      await expect(qty).toHaveValue('1');
+      await expect(form.locator('select')).toHaveValue('delivery');
+      await expect(form.getByRole('checkbox')).not.toBeChecked();
+      for(const [label,value] of [['Name','Browser Fixture'],['Email',email],['Street address','123 Example Street'],
+        ['City','Atlanta'],['ZIP code','30315'],['Requested delivery window','12-15']]){
+        const input=form.getByLabel(label,{exact:true});
+        await expect(input).toHaveValue('');
+        await input.fill(value);
+      }
+      await position(page,form.getByRole('checkbox'));
+      await form.getByRole('checkbox').check();
+      await expect(send).toBeEnabled();
+    }
     const saved=await submit(page,send,'/api/order-requests');
+    if(original){
+      assert.equal(saved.requestId,original.requestId);
+      console.log('PASS double submit and reload after losing the committed response returned the same receipt');
+    }
+    const records=await orders.find({'customer.email':email}).toArray();
+    assert.equal(records.length,1);
+    assert.equal(records[0]._id,saved.requestId);
+    assert.equal(records[0].paymentStatus,'not_charged');
+    assert.equal(records[0].capacityReserved,false);
+    assert.equal(records[0].merchandiseTotalCents,1599);
+    assert.equal(records[0].squarePaymentId,null);
+    assert.equal(records[0].squareOrderId,null);
+    console.log('PASS independent database check',width,'exactly one uncharged record without hold');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
     assert.equal(saved.paymentStatus,'not_charged');
@@ -184,5 +279,7 @@ try {
     await expect(inquiry.getByText(/check with us by email/)).toBeVisible();
     console.log('PASS storefront loopback',width,'delivery $15.99, return link, conflicting size, 64 oz Serenbe $47.96, two receipts');
     await context.close();
+    assert.deepEqual(browserErrors,[],'Uncaught exception in storefront journey');
+    console.log('PASS no uncaught browser exceptions',width);
   }
-} finally {await browser.close();}
+} finally {await browser.close();await mongo.close();}

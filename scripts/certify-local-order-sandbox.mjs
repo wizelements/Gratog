@@ -365,6 +365,20 @@ try {
     const rejected=await post('/api/order-requests',{...nonmarketRequest,requestId:randomUUID(),items:[line]});
     check(label+' is refused before storage',rejected.status===422 && rejected.data.code===code);
   }
+  for(const [label,fulfillmentType,extra] of [
+    ['Foreign delivery country','delivery',{country:'CA'}],
+    ['Conflicting shipping countries','shipping',{country:'Canada',countryCode:'US'}],
+    ['Non-Georgia ZIP','delivery',{zip:'10001'}],
+    ['Conflicting state','shipping',{state:'AL'}],
+  ]){
+    const requestId=randomUUID();
+    const rejected=await post('/api/order-requests',{...nonmarketRequest,requestId,
+      fulfillmentType,pickup:undefined,deliveryTimeSlot:'12-15',
+      address:{street:'123 Example Street',city:'Atlanta',state:'GA',zip:'30315',...extra}},
+      {'x-real-ip':'192.0.2.'+(extra.countryCode?81:extra.country?82:extra.zip?83:84)});
+    check(label+' blocked before persistence',rejected.status===422&&rejected.data.code==='GEORGIA_ONLY'&&
+      await db.collection('nonmarket_order_requests').countDocuments({requestId})===0,{status:rejected.status,code:rejected.data.code});
+  }
   const multi=await post('/api/order-requests',nonmarketRequest);
   check('Saved 2-product nonmarket request stays unpaid',
     multi.status===201&&multi.data.success===true&&multi.data.paymentStatus==='not_charged'&&

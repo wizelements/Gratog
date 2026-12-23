@@ -1,6 +1,7 @@
 'use client';
 
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { 
@@ -918,6 +919,7 @@ function PreorderPageContent() {
             <div className="text-center py-20 px-4">
               <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
               <p className="text-gray-600">No products are available to reserve online right now.</p>
+              {selectedMarket?.id === 'serenbe' && <p className="mx-auto mt-3 max-w-md text-sm text-gray-700">{SERENBE_PICKUP}</p>}
               <Link href={marketContactHref(sourceProduct, selectedMarket?.id)} className="mt-3 inline-block font-semibold text-emerald-800 underline">Ask us about market availability</Link>
               <Link className="mt-4 block text-emerald-800 underline" href="/weekly-menu">See the weekly menu</Link>
             </div>

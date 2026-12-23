@@ -1,5 +1,6 @@
 'use client';
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -47,7 +48,7 @@ const TRUST_POINTS = [
 const FAQ_ITEMS = [
   {
     question: 'When and where can I pick up?',
-    answer: 'We haven’t confirmed the next Serenbe date or location. Please wait for a reply with the date, time and exact pickup address before you travel.',
+    answer: 'Please wait for our reply with the date, time and exact pickup address before you travel.',
   },
   {
     question: 'Does my message reserve a flavor?',
@@ -193,7 +194,7 @@ export default function MarketsPage() {
               Ask about Serenbe pickup.
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-stone-700 sm:text-xl">
-              Our next pickup date, time and address are unconfirmed. Please wait for a reply with all three before making a trip. Orders are for Georgia only.
+              Tell us which date and flavors you’re interested in. We’ll confirm availability and where to meet. Orders are for Georgia only.
             </p>
 
             <div className="mt-7 grid gap-3 sm:flex sm:flex-wrap">
@@ -255,7 +256,7 @@ export default function MarketsPage() {
           </div>
           <aside aria-labelledby="serenbe-hours" className="mt-5 rounded-2xl bg-emerald-50 p-5 text-sm leading-6 text-emerald-950">
             <h2 id="serenbe-hours" className="font-semibold">Serenbe Farmers Market</h2>
-            <p>Regular market hours, 9:00 AM – 12:00 PM. Confirm our next visit and pickup location before traveling.</p>
+            <p>{SERENBE_PICKUP}</p>
           </aside>
         </section>
 

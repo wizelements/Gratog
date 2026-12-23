@@ -1,7 +1,9 @@
 'use client';
 
-import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { validateGeorgiaDestination } from '@/lib/georgia-orders';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
 import { marketInquiryOnly, readRequestLink, requestOption, requestProductKey } from '@/lib/commerce/request-options';
@@ -25,6 +27,10 @@ const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 t
 
 function Form() {
   const query=useSearchParams();
+  return <RequestForm key={query.toString()}/>;
+}
+function RequestForm(){
+  const query=useSearchParams();
   const requested=requestProductKey(query.get('product')||'');
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
     :['passion-guava-pineapple','passion-guava-pineapple-lemonade','passion-fruit-guava-pineapple-lemonade'].includes(requested)?'passion-guava-pineapple'
@@ -45,21 +51,54 @@ function Form() {
   const [error,setError]=useState('');
   const [result,setResult]=useState<any>(null);
   const attempt=useRef<string|null>(null);
+  const [uncertain,setUncertain]=useState(false);
+  const [hydrated,setHydrated]=useState(false);
+  const recoveryKey='tog:pending:v1:'+initialSlug+':'+initialRequestFulfillment(query.get('fulfillment'));
+  // Only the random attempt ID, standard basket and service survive a reload.
+  // Never store contact information, an address, consent or a receipt here.
+  useEffect(()=>{
+    try{
+      const pending=JSON.parse(sessionStorage.getItem(recoveryKey)||'null');
+      if(pending && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(pending.id) &&
+        ['pickup','delivery','shipping'].includes(pending.method) && pending.quantities &&
+        Object.entries(pending.quantities).every(([key,n])=>MENU.some(item=>key===item.slug)&&
+          typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=32)){
+        attempt.current=pending.id;
+        setQuantities(pending.quantities);
+        setMethod(pending.method);
+        setUncertain(true);
+      }
+    }catch{/* Storage can be disabled. Keep the in-memory attempt. */}
+    setHydrated(true);
+  },[recoveryKey]);
+  function clearAttempt(){
+    attempt.current=null;
+    setUncertain(false);
+    try{sessionStorage.removeItem(recoveryKey);}catch{/* No persisted copy. */}
+  }
   const inFlight=useRef(false);
   const items=useMemo(()=>MENU.filter(item=>Number(quantities[item.slug]||0)>0)
     .map(item=>({...item,quantity:quantities[item.slug]})),[quantities]);
   const estimated=items.reduce((sum,item)=>sum+item.price*item.quantity,0);
   const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const ready=consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
-    (method==='pickup'?Boolean(date):
-      Boolean(address.street&&address.city&&address.zip&&(method==='shipping'||window)));
+  const quantitiesValid=Object.values(quantities).every(q=>Number.isSafeInteger(q)&&q>=0&&q<=32)
+    && items.reduce((sum,item)=>sum+item.quantity,0)<=96;
+  const destination=validateGeorgiaDestination(address);
+  const showDestinationError=Boolean(address.zip&&!destination.valid);
+  const pickupAt=new Date(date+'T12:00:00Z');
+  const localDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const mondayOk=Boolean(date&&date>=localDay&&pickupAt.getUTCDay()===1&&pickupAt.getTime()<=Date.now()+60*24*60*60_000);
+  const ready=hydrated&&quantitiesValid&&consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
+    (method==='pickup'?mondayOk:
+      Boolean(address.street.trim()&&address.city.trim()&&destination.valid&&(method==='shipping'||window.trim())));
   async function send(event:FormEvent) {
     event.preventDefault();
     if (!ready||inFlight.current) return;
     inFlight.current=true;setBusy(true);setError('');
-    const requestId=attempt.current||crypto.randomUUID();
-    attempt.current=requestId;
     try {
+      const requestId=attempt.current||crypto.randomUUID();
+      attempt.current=requestId;
+      try{sessionStorage.setItem(recoveryKey,JSON.stringify({id:requestId,quantities,method}));}catch{/* Retry in this tab. */}
       const response=await fetch('/api/order-requests',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
@@ -77,9 +116,14 @@ function Form() {
         }),
       });
       const payload=await response.json().catch(()=>({}));
+      if(response.status===422&&!uncertain)clearAttempt();
       if(!response.ok||!payload.success)throw new Error(payload.error||'We couldn’t send your order details right now. Please try again.');
+      if(!/^nonmarket_order_request_[a-f0-9]{64}$/.test(payload.requestId)||payload.paymentStatus!=='not_charged'||
+        !Array.isArray(payload.items)||payload.merchandiseTotalCents!==Math.round(estimated*100))
+        throw new Error('We could not verify your receipt. Retry the same details or contact us.');
+      clearAttempt();
       setResult(payload);
-    } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
+    } catch(e) {setUncertain(Boolean(attempt.current));setError(e instanceof Error&&e.name!=='TypeError'?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
   }
   if(!ambiguous && !carriesSize && !carriesPrice && marketInquiryOnly(initialSlug)) {
@@ -132,16 +176,22 @@ function Form() {
     </section>;
   }
   return <main className="min-h-screen bg-[#faf8f2] px-4 py-8 text-stone-950">
-    <form onSubmit={send} onChange={()=>{attempt.current=null;}} className="mx-auto max-w-2xl space-y-7">
+    <form onSubmit={send} className="mx-auto max-w-2xl space-y-7">
       <header>
         <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>
         <h1 className="mt-2 text-3xl font-bold">Start your order</h1>
         <p className="mt-3 text-sm leading-6 text-stone-700">
           Ask us about these flavors. Nothing is charged yet.
           We’ll check what’s available and confirm the full total before you pay.
-          Picking up at Serenbe? See the <Link href="/preorder" className="font-semibold underline">market menu</Link>.
+          {SERENBE_PICKUP} <Link href="/preorder" className="font-semibold underline">Check market options</Link>
         </p>
       </header>
+      {uncertain&&<aside role="status" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">
+        <strong>We couldn’t confirm the last request.</strong>
+        <p>Use the same email and details to retry safely. If you changed anything, check with us first. Starting over won’t cancel a saved request.</p>
+        <Link className="mr-4 inline-block py-3 font-semibold underline" href="/contact#send-message">Contact us</Link>
+        <button type="button" disabled={busy} className="py-3 font-semibold underline" onClick={()=>{clearAttempt();setConsent(false);setError('');}}>Start a separate request</button>
+      </aside>}
       {MARKET.length>0&&<details className="rounded-xl border border-emerald-200 bg-white p-4">
         <summary className="cursor-pointer font-semibold text-emerald-900">Looking for a market lemonade?</summary>
         <p className="my-2 text-sm">Check the market and ask about availability before planning your pickup.</p>
@@ -150,20 +200,20 @@ function Form() {
         </li>)}</ul>
       </details>}
       <p className="text-sm">Need another size? <Link className="font-semibold underline" href={sizeInquiryHref(items.length===1?items[0].slug:requested,null,null,null,method)}>Ask about sizes and pricing</Link>.</p>
-      <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
+      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">1. What would you like?</legend>
         <div className="space-y-4">
           {MENU.map(item=><label key={item.slug} className="flex items-center justify-between gap-4 border-b border-stone-100 pb-3">
             <span className="text-sm"><strong>{item.name}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
             <input aria-label={`Quantity of ${item.name}`} type="number" inputMode="numeric"
-              min={0} max={32} value={quantities[item.slug]||0}
-              onChange={e=>{setQuantities(q=>({...q,[item.slug]:Math.max(0,Math.min(32,Number(e.target.value)||0))}));attempt.current=null;}}
+              min={0} max={32} step={1} value={quantities[item.slug]||0}
+              onChange={e=>{const value=Number(e.currentTarget.value);setQuantities(q=>({...q,[item.slug]:value}));}}
               className="w-20 rounded-lg border border-stone-300 px-2 py-2 text-center" />
           </label>)}
         </div>
-        <p className="mt-3 text-sm font-semibold">Items subtotal: ${estimated.toFixed(2)} (before tax or delivery fees)</p>
+        {!quantitiesValid?<p role="alert" className="mt-3 text-sm text-red-800">Enter whole quantities from 0 to 32 per item, up to 96 in total.</p>:<p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">Items subtotal: ${estimated.toFixed(2)} (before tax or delivery fees)</p>}
       </fieldset>
-      <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
+      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">2. Your details</legend>
         <div className="space-y-3">
           <label className="block text-sm font-semibold">Name<input required value={name} onChange={e=>setName(e.target.value)} className={inputClass}/></label>
@@ -172,29 +222,31 @@ function Form() {
           <label className="block text-sm font-semibold">Phone (optional)<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} className={inputClass}/></label>
         </div>
       </fieldset>
-      <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
+      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">3. Pickup or delivery?</legend>
-        <select value={method} onChange={e=>{setMethod(e.target.value as Method);attempt.current=null;}} className={inputClass}>
+        <select aria-label="Requested service" value={method} onChange={e=>{setMethod(e.target.value as Method);}} className={inputClass}>
           <option value="pickup">Ask about Browns Mill pickup — Monday, 12–5 PM</option>
           <option value="delivery">Ask about local delivery in Georgia</option>
           <option value="shipping">Ask about shipping within Georgia</option>
         </select>
         {method==='pickup'
           ?<label className="mt-4 block text-sm font-semibold">Requested Monday date
-              <input type="date" required value={date} onChange={e=>setDate(e.target.value)} className={inputClass}/>
+              <input type="date" required aria-invalid={Boolean(date&&!mondayOk)} value={date} onChange={e=>setDate(e.target.value)} className={inputClass}/>
+              {date&&!mondayOk&&<span role="alert" className="mt-1 block text-sm text-amber-900">Choose an upcoming Monday within the next 60 days.</span>}
               <span className="mt-1 block text-xs font-normal text-stone-600">We’ll confirm the exact time and meeting spot with you.</span>
             </label>
           :<div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="sm:col-span-2 text-sm font-semibold">Street address<input required className={inputClass} value={address.street} onChange={e=>setAddress(a=>({...a,street:e.target.value}))}/></label>
               <label className="text-sm font-semibold">City<input required className={inputClass} value={address.city} onChange={e=>setAddress(a=>({...a,city:e.target.value}))}/></label>
-              <label className="text-sm font-semibold">State<input required className={inputClass} value={address.state} onChange={e=>setAddress(a=>({...a,state:e.target.value}))}/></label>
-              <label className="text-sm font-semibold">ZIP code<input required className={inputClass} value={address.zip} onChange={e=>setAddress(a=>({...a,zip:e.target.value}))}/></label>
+              <label className="text-sm font-semibold">State<input required className={inputClass} aria-invalid={showDestinationError} aria-describedby={showDestinationError?'destination-error':undefined} value={address.state} onChange={e=>setAddress(a=>({...a,state:e.target.value}))}/></label>
+              <label className="text-sm font-semibold">ZIP code<input required className={inputClass} aria-invalid={showDestinationError} aria-describedby={showDestinationError?'destination-error':undefined} value={address.zip} onChange={e=>setAddress(a=>({...a,zip:e.target.value}))}/></label>
+              {showDestinationError&&<p id="destination-error" role="status" className="text-sm text-amber-900 sm:col-span-2">{destination.message}</p>}
               {method==='delivery'&&<label className="text-sm font-semibold">Requested delivery window<input required className={inputClass} placeholder="e.g., Monday afternoon" value={window} onChange={e=>setWindow(e.target.value)}/></label>}
               <p className="text-xs text-stone-600 sm:col-span-2">We’ll check delivery or shipping availability and confirm any fees before you pay.</p>
             </div>}
       </fieldset>
       <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
+        <input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 scroll-my-40"/>
         <span><strong>I understand my order isn’t confirmed yet.</strong>
         {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
       </label>
