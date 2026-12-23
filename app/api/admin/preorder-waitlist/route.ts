@@ -5,7 +5,24 @@ import { PERMISSIONS } from '@/lib/security';
 import { withAdminMiddleware } from '@/lib/middleware/admin';
 
 /** Authorized, paginated contacts who opted into a no-charge request list. */
-export const GET = withAdminMiddleware(async request => {
+const boxList = withAdminMiddleware(async request => {
+  const page = Number(new URL(request.url).searchParams.get('page') || 1);
+  const headers = {'Cache-Control':'private, no-store'};
+  if (!Number.isSafeInteger(page) || page < 1 || page > 10000)
+    return NextResponse.json({success:false}, {status:400,headers});
+  try {
+    const {db} = await connectToDatabase();
+    const entries = await db.collection('subscription_intents').find({
+      source:'box_interest_v1',status:'waitlist',consentPurpose:'box_availability_only',
+    }).project({_id:0,email:1,preference:1,consentAt:1})
+      .sort({createdAt:-1,_id:1}).skip((page-1)*50).limit(51).toArray();
+    return NextResponse.json({success:true,entries:entries.slice(0,50),more:entries.length>50},{headers});
+  } catch {
+    return NextResponse.json({success:false}, {status:503,headers});
+  }
+}, {minRole:'admin',permission:PERMISSIONS.CUSTOMERS_VIEW,resource:'box_waitlist',action:'view'});
+
+const marketList = withAdminMiddleware(async request => {
   const params = new URL(request.url).searchParams;
   const marketId = params.get('marketId') || '';
   const dateKey = params.get('dateKey') || '';
@@ -50,3 +67,7 @@ export const GET = withAdminMiddleware(async request => {
     return NextResponse.json({ error: 'Waitlist temporarily unavailable' }, { status: 503 });
   }
 }, { permission: PERMISSIONS.ORDERS_VIEW, resource: 'preorder_waitlist', action: 'view' });
+
+export function GET(request:import('next/server').NextRequest) {
+  return new URL(request.url).searchParams.get('list')==='box' ? boxList(request) : marketList(request);
+}

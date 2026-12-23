@@ -222,6 +222,33 @@ try {
     await expect(page.getByText(/could not confirm the save/)).toBeVisible();
     await expect(page.getByText(/Results saved/)).toHaveCount(0);
     await check(page);
+    await go(page,'/subscriptions/gratitude-box');
+    const waitlist=page.locator('form').filter({has:page.getByLabel('Email for availability')});
+    await waitlist.getByLabel('Email for availability').fill(email);
+    const consent=waitlist.getByRole('checkbox');
+    await position(page,consent);
+    await consent.check();
+    const boxPath='/api/subscriptions/gratitude-box';
+    const box=await submit(page,waitlist.getByRole('button',{name:'Join the waitlist'}),boxPath);
+    assert.equal(box.status,'waitlist');
+    assert.equal(box.billingStatus,'not_enrolled');
+    assert.equal(box.payment,undefined);
+    await expect(page.getByText(/Nothing has been reserved or charged/)).toBeVisible();
+    await check(page);
+    const optin={email,preference:'mixed',waitlistConsent:true};
+    assert.equal((await page.request.post(origin+boxPath,{data:optin})).status(),200);
+    assert.equal((await page.request.post(origin+boxPath,{data:{...optin,waitlistConsent:false}})).status(),400);
+    const dbClient=new MongoClient(env.MONGODB_URI);
+    try{
+      const db=dbClient.db();
+      const rows=await db.collection('subscription_intents').find({email}).toArray();
+      assert.equal(rows.length,1);
+      assert.equal(rows[0].billingStatus,'not_enrolled');
+      assert.equal(rows[0].amountDue,0);
+      assert.equal(rows[0].paymentLinkId,undefined);
+      assert.equal(await db.collection('newsletter_subscribers').countDocuments({email}),0);
+    } finally {await dbClient.close()}
+    console.log('PASS box consent, deduplication and newsletter isolation',width);
     console.log('PASS storefront loopback',width,'request replay, two receipts, guide and quiz outage');
     await context.close();
   }
