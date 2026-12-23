@@ -51,6 +51,7 @@ interface MarketData {
   mapsUrl?: string;
   addressLine?: string;
   isActive: boolean;
+  pickupStatus?: 'inquiry_only';
   featured: boolean;
   // Derived display fields (computed after fetch)
   emoji?: string;
@@ -76,6 +77,7 @@ interface PreorderItem {
 }
 
 const PREORDER_MINIMUM = 60;
+const NO_ITEMS: PreorderItem[] = [];
 
 function normalizeCategoryText(value: unknown): string {
   return String(value || '')
@@ -281,7 +283,12 @@ function PreorderPageContent() {
   const [selectedMarket, setSelectedMarket] = useState<MarketData | null>(null);
   const [markets, setMarkets] = useState<MarketData[]>([]);
   const [marketsLoading, setMarketsLoading] = useState(true);
-  const [products, setProducts] = useState<PreorderItem[]>([]);
+  const [catalogItems, setProducts] = useState<PreorderItem[]>([]);
+  // Keep the saved cart intact, but never use stock alone to open a market.
+  const pickupMarket = selectedMarket || markets.find(m => m.id === marketId);
+  const inquiryOnly = !pickupMarket || pickupMarket.pickupStatus === 'inquiry_only' ||
+    (pickupMarket.id === 'serenbe' && !pickupMarket.pickupStatus);
+  const products = inquiryOnly ? NO_ITEMS : catalogItems;
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [customer, setCustomer] = useState({ name: "", phone: "", email: "" });
@@ -429,7 +436,7 @@ function PreorderPageContent() {
   // once. Never double-add on a React rerender or replace an existing cart.
   const preselectedProductRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!sourceProduct || !cartReady || loadingProducts || marketsLoading || !markets.length ||
+    if (inquiryOnly || !sourceProduct || !cartReady || loadingProducts || marketsLoading || !markets.length ||
         (marketId && !markets.some(market => market.id === marketId)) ||
         preselectedProductRef.current === sourceProduct) return;
     preselectedProductRef.current = sourceProduct;
@@ -437,7 +444,7 @@ function PreorderPageContent() {
     setProductReferenceUnconfirmed(!found);
     if (!found) return;
     setCart(current => current[found.id] ? current : { ...current, [found.id]: 1 });
-  }, [sourceProduct, cartReady, loadingProducts, products, marketsLoading, markets, marketId]);
+  }, [sourceProduct, cartReady, loadingProducts, products, marketsLoading, markets, marketId, inquiryOnly]);
 
   // Initialize market from URL once markets are loaded
   useEffect(() => {
@@ -462,7 +469,7 @@ function PreorderPageContent() {
   }, 0);
 
   const unavailableIds = Object.keys(cart).filter(id => !products.some(item => item.id === id));
-  const cartItemCount = loadingProducts || unavailableIds.length ? 0 :
+  const cartItemCount = inquiryOnly || loadingProducts || unavailableIds.length ? 0 :
     Object.values(cart).reduce((a, b) => a + b, 0);
 
   const cartCategoryCounts = Object.entries(cart).reduce((acc, [id, qty]) => {
@@ -503,7 +510,7 @@ function PreorderPageContent() {
   };
 
   const handleSubmitPreorder = async () => {
-    if (!selectedMarket || submittingRef.current) return;
+    if (inquiryOnly || !selectedMarket || submittingRef.current) return;
     if (cartItemCount === 0) { toast.error('Choose at least one product.'); return; }
     if (!preorderRulesMet) {
       track('preorder_minimum_error', {
@@ -630,7 +637,7 @@ function PreorderPageContent() {
   };
 
   const handleWaitlistRequest = async () => {
-    if (!selectedMarket || !waitlistAvailable || !waitlistConsent || waitlistSubmitting) return;
+    if (inquiryOnly || !selectedMarket || !waitlistAvailable || !waitlistConsent || waitlistSubmitting) return;
     setWaitlistSubmitting(true);
     try {
       const items = Object.entries(cart).map(([id, quantity]) => ({ id, quantity }));

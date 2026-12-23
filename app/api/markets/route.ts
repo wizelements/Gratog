@@ -22,7 +22,7 @@ function normalizePublicMarket(market: Record<string, any>) {
   if (market.id === 'serenbe') {
     // Advertise regular hours without routing customers to a past event.
     return { ...market, address:'', addressLine:'', mapsUrl:'', parkingNotes:'',
-      pickupPolicy:SERENBE_PICKUP, pickupStatus:'inquiry_only', timeZone:'America/New_York',
+      pickupPolicy:SERENBE_PICKUP, timeZone:'America/New_York',
       directionsIntegrity:{isValid:false,warnings:['Awaiting confirmation of the meeting point.']} };
   }
   const canonicalMapsUrl = getCanonicalMarketDirectionsUrl(market);

@@ -121,6 +121,17 @@ try {
     await expect(marketPage).not.toContainText(/Next available pickup|reservation minimum|secure Square payment|Reserve your batch|10950 Hutcheson|Saturdays,/);
     await expect(marketPage.getByRole('button',{name:/Checkout|\$/i})).toHaveCount(0);
     await check(page);
+    // A stocked fixture plus a saved basket cannot override an inquiry-only visit.
+    await page.unroute(catalogUrl);
+    const stocked={id:'gracious-roots',slug:'gracious-roots',name:'Gracious Roots',
+      priceCents:1199,checkoutReady:true,inventoryVerified:true,inStock:true,stock:20,
+      variations:[{id:'fixture-16',name:'16 oz',priceCents:1199,inventoryVerified:true,stock:20}]};
+    await page.route(catalogUrl,r=>r.fulfill({json:{success:true,products:[stocked]}}));
+    await page.evaluate(()=>sessionStorage.setItem('tog-preorder-cart-v1',JSON.stringify({'gracious-roots':6})));
+    await go(page,'/preorder?product=gracious-roots&marketId=serenbe');
+    await expect(emptyLink).toHaveAttribute('href',marketQuestion);
+    await expect(marketPage).not.toContainText(/Checkout|Reserve your batch|Next available pickup|\$71\.94/i);
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('tog-preorder-cart-v1'))['gracious-roots']),6);
     await page.route(marketsUrl,r=>r.fulfill({json:{success:true,markets:[]}}));
     await go(page,'/preorder?product=gracious-roots&market=serenbe');
     await expect(marketPage).toContainText('Market pickup details are unavailable',{timeout:45000});

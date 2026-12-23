@@ -10,6 +10,7 @@ export interface MarketPickupLocation {
   dayOfWeek: number;
   hours: string;
   pickupDays: string;
+  pickupStatus?: 'inquiry_only';
   preorderCutoff: string;
   description: string;
   parkingNotes: string;
@@ -44,6 +45,8 @@ export const MARKETS: MarketPickupLocation[] = [
   },
   {
     id: 'serenbe',
+    // Listing the market does not guarantee an opening on any given Saturday.
+    pickupStatus: 'inquiry_only',
     name: 'Serenbe Farmers Market',
     shortName: 'Serenbe',
     address: '10950 Hutcheson Ferry Rd',
