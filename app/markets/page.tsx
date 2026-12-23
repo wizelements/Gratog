@@ -193,7 +193,7 @@ export default function MarketsPage() {
               Ask about Serenbe pickup.
             </h1>
             <p className="mt-5 max-w-2xl text-lg leading-8 text-stone-700 sm:text-xl">
-              Serenbe pickup is during market hours on dates we attend. Please confirm the date and pickup location before traveling. Orders are for Georgia only.
+              Serenbe pickup is during market hours on dates we attend. Our next pickup date, time and address are unconfirmed. Please check with us before traveling. Orders are for Georgia only.
             </p>
 
             <div className="mt-7 grid gap-3 sm:flex sm:flex-wrap">
