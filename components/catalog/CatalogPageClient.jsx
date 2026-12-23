@@ -76,7 +76,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
   const [categories, setCategories] = useState(initialCategories);
   const [loading, setLoading] = useState(initialProducts.length === 0);
   
-  const [offline,setOffline]=useState(false);
+  const [offline,setOffline]=useState(null);
   const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
@@ -431,7 +431,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
         <div className="container flex flex-wrap items-center justify-between gap-4 py-5 sm:py-7">
           <div className="max-w-2xl">
             <h1 className="font-serif text-3xl tracking-tight text-emerald-950 sm:text-4xl">{infoMode ? 'Flavor guide' : 'Find your flavor'}</h1>
-            <p className="mt-2 text-sm text-stone-700">{infoMode ? 'Explore flavors and ingredients.' : 'Georgia only. Look for market pickup on individual items. We confirm availability and the total before payment.'}</p>
+            <p className="mt-2 text-sm text-stone-700">{infoMode ? 'Explore flavors and ingredients.' : 'Eligible for Georgia delivery? No market visit needed. Some flavors require market pickup. We confirm availability and the total before payment.'}</p>
           </div>
           <div className="flex flex-wrap items-center gap-x-5 text-sm font-semibold text-emerald-900">
             {!infoMode && <Link className="inline-flex min-h-11 items-center rounded-full bg-emerald-900 px-5 text-white" href="/order-request">Request pickup or delivery</Link>}
@@ -455,6 +455,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
                   value={searchQuery}
                   onChange={handleSearchChange}
                   className="min-h-[52px] rounded-full border-emerald-200 bg-white pl-12 pr-12 text-base shadow-sm focus:border-emerald-500 focus:ring-emerald-500"
+                  data-connected={offline===null?undefined:String(!offline)}
                   aria-label="Search products"
                 />
                 {searchQuery && (

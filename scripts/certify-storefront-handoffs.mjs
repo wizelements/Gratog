@@ -85,19 +85,36 @@ try {
     await expect(search).toHaveValue('herbal');
     await expect.poll(()=>herb.evaluate(node=>node.getBoundingClientRect().top)).toBeLessThan(width===390?1688:900);
     await expect.poll(()=>search.evaluate(node=>node.getBoundingClientRect().top)).toBeLessThan(844);
+    // Wait for the browser to hydrate the rendered cards and bind network events
+    // before cutting its connection to the JavaScript bundles.
+    await expect(search).toHaveAttribute('data-connected','true');
     await context.setOffline(true);
     try{
-      await expect(page.getByText(/You’re offline/)).toBeVisible();
+      await expect.poll(()=>page.evaluate(()=>navigator.onLine)).toBe(false);
+      await expect(search).toHaveAttribute('data-connected','false');
+      await expect(page.getByText(/Search the items already loaded/)).toBeVisible();
       await search.fill('mint');
       await expect(page.getByTestId('enhanced-product-card-supplemint')).toBeVisible();
       await page.waitForURL(url=>url.searchParams.get('search')==='mint');
       await search.fill('');
       await page.waitForURL(url=>!url.searchParams.has('search'));
     }finally{await context.setOffline(false);}
-    await expect(page.getByText(/You’re offline/)).toHaveCount(0);
+    await expect(search).toHaveAttribute('data-connected','true');
+    await expect(page.getByText(/Search the items already loaded/)).toHaveCount(0);
     console.log('PASS offline catalog search and reconnect',width);
     await go(page,'/catalog?category=gels');
-    await expect(page.getByTestId('enhanced-product-card-soursop-chai-gel')).toContainText('$36.00');
+    const gel=page.getByTestId('enhanced-product-card-soursop-chai-gel');
+    await expect(gel).toContainText('$36.00');
+    await expect(search).toHaveAttribute('data-connected','true');
+    const detail=gel.locator('a[href="/product/soursop-chai-gel"]').first();
+    await position(page,detail);
+    await detail.click();
+    await page.waitForURL(url=>url.pathname==='/product/soursop-chai-gel');
+    await page.goBack({waitUntil:'domcontentloaded'});
+    await page.waitForURL(url=>url.searchParams.get('category')==='gels');
+    await expect(gel).toContainText('$36.00');
+    await expect(herb).toHaveCount(0);
+    console.log('PASS gel detail and Back retained category',width);
     await go(page,'/product/herbal-vibe');
     await expect(page.getByRole('heading',{level:1})).toContainText('Herbal Vibe');
     await expect(page.getByRole('link',{name:'Request this item — no charge'}).first()).toHaveAttribute('href','/order-request?product=herbal-vibe');
