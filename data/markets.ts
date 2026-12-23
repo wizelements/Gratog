@@ -10,6 +10,7 @@ export interface MarketPickupLocation {
   dayOfWeek: number;
   hours: string;
   pickupDays: string;
+  pickupStatus?: 'inquiry_only';
   preorderCutoff: string;
   description: string;
   parkingNotes: string;
@@ -44,6 +45,8 @@ export const MARKETS: MarketPickupLocation[] = [
   },
   {
     id: 'serenbe',
+    // Listing the market does not guarantee an opening on any given Saturday.
+    pickupStatus: 'inquiry_only',
     name: 'Serenbe Farmers Market',
     shortName: 'Serenbe',
     address: '10950 Hutcheson Ferry Rd',
@@ -53,8 +56,8 @@ export const MARKETS: MarketPickupLocation[] = [
     addressLine: '10950 Hutcheson Ferry Rd, Chattahoochee Hills, GA 30268',
     dayOfWeek: 6,
     hours: '09:00-12:00',
-    pickupDays: 'Saturday market pickup',
-    preorderCutoff: 'When preorders are open, order by Friday evening for Saturday pickup.',
+    pickupDays: 'During market hours on confirmed dates',
+    preorderCutoff: 'Ask us about the cutoff for the confirmed date.',
     description: 'Visit our Serenbe booth for small-batch lemonades, sea moss gels, refreshers, and a chance to explore new flavors.',
     parkingNotes: 'Follow posted Serenbe market parking signs and look for the Taste of Gratitude booth.',
     mapsUrl: 'https://maps.google.com/?q=10950%20Hutcheson%20Ferry%20Rd%2C%20Chattahoochee%20Hills%2C%20GA%2030268',

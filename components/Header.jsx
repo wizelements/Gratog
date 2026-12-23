@@ -17,7 +17,7 @@ export default function Header() {
   const isMobileActive = (path) => pathname === path || pathname?.startsWith(`${path}/`);
   const desktopNavItems = [
     { href: '/catalog', label: 'Order for Yourself' },
-    { href: '/weekly-menu', label: 'Market Preorders' },
+    { href: '/weekly-menu', label: 'Weekly Menu' },
     { href: '/markets', label: 'Markets' },
     { href: '/#delivery', label: 'Delivery' },
     { href: '/events', label: 'Events' },
@@ -25,7 +25,7 @@ export default function Header() {
   ];
   const mobileNavItems = [
     { href: '/catalog', label: 'Order for Yourself' },
-    { href: '/weekly-menu', label: 'Market Preorders' },
+    { href: '/weekly-menu', label: 'Weekly Menu' },
     { href: '/markets', label: 'Markets' },
     { href: '/#delivery', label: 'Scheduled Delivery' },
     { href: '/events', label: 'Book an Event' },

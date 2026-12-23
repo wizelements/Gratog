@@ -47,7 +47,6 @@ function CheckoutContent() {
     validation,
     setValidation,
     clearValidation,
-    couponCode,
   } = useCheckoutStore();
 
   const hasTrackedStartRef = useRef(false);
@@ -215,7 +214,7 @@ function CheckoutContent() {
         >
           <ShoppingBag className="w-16 h-16 text-gray-400 mx-auto mb-4" />
           <h1 className="text-2xl font-bold text-gray-900 mb-2">Your cart is empty</h1>
-          <p className="text-gray-600 mb-6">Add some items to get started!</p>
+          <p className="text-gray-600 mb-6">Browse products to start a request at no charge.</p>
           <Link href="/catalog">
             <Button className="bg-emerald-700 hover:bg-emerald-800">
               Browse Products
@@ -229,18 +228,21 @@ function CheckoutContent() {
   return (
     <div className="min-h-screen bg-[#fbfaf7] py-6 sm:py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <CheckoutProgress 
-          currentStage={stage} 
-          onStageClick={(clickedStage) => {
-            const stageOrder = ['cart', 'details', 'review'];
-            const currentIdx = stageOrder.indexOf(stage);
-            const clickedIdx = stageOrder.indexOf(clickedStage);
-            if (clickedIdx < currentIdx) {
-              clearValidation();
-              setStage(clickedStage);
-            }
-          }}
-        />
+        {cart.length > 0 && (
+          <CheckoutProgress
+            currentStage={stage}
+            reviewLabel="Review request"
+            onStageClick={(clickedStage) => {
+              const stageOrder = ['cart', 'details', 'review'];
+              const currentIdx = stageOrder.indexOf(stage);
+              const clickedIdx = stageOrder.indexOf(clickedStage);
+              if (clickedIdx < currentIdx) {
+                clearValidation();
+                setStage(clickedStage);
+              }
+            }}
+          />
+        )}
 
         <div className={`grid grid-cols-1 gap-6 mt-8 ${showSideSummary ? 'lg:grid-cols-3' : ''}`}>
           <div className={showSideSummary ? 'lg:col-span-2' : ''}>
@@ -254,7 +256,7 @@ function CheckoutContent() {
                     exit={{ opacity: 0, x: 20 }}
                   >
                     <h1 className="text-2xl font-bold text-gray-900 mb-2">Review your cart</h1>
-                    <p className="mb-6 text-base text-gray-600">Choose bottled products, then request local delivery, Browns Mill-area Monday pickup, or eligible Georgia shipping. No payment is taken on this website for regular orders. After our team confirms availability, we'll send a Square payment link.</p>
+                    <p className="mb-6 text-base text-gray-600">Choose bottled products, then request local delivery, Browns Mill-area Monday pickup, or eligible Georgia shipping. No payment is taken on this website for regular orders. If we can fill your request, we’ll confirm the details and total before we send a Square payment link.</p>
                     <CartSummary
                       cart={cart}
                       totals={totals}

@@ -7,6 +7,7 @@ export interface PreorderMarket {
   hours: string;
   recurrence?: 'weekly' | 'first_third';
   isActive?: boolean;
+  pickupStatus?: 'inquiry_only';
 }
 const ZONE = 'America/New_York';
 function localStamp(date: Date): string {
@@ -28,7 +29,7 @@ function cutoffKey(marketDate: Date): string {
   return dateKey(yesterday) + '1800';
 }
 export function nextPreorderPickup(market: PreorderMarket, now = new Date()): Date | null {
-  if (!market || market.isActive === false ||
+  if (!market || market.pickupStatus === 'inquiry_only' || market.isActive === false ||
       (market.state && market.state.toUpperCase() !== 'GA') ||
       !Number.isInteger(market.dayOfWeek) || market.dayOfWeek < 0 || market.dayOfWeek > 6) return null;
   const stamp = localStamp(now);

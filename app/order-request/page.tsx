@@ -1,11 +1,12 @@
 'use client';
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { validateGeorgiaDestination } from '@/lib/georgia-orders';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
-import { marketInquiryOnly, readRequestLink, requestOption } from '@/lib/commerce/request-options';
+import { marketInquiryOnly, readRequestLink, requestOption, requestProductKey } from '@/lib/commerce/request-options';
 import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
 const FLAVORS = [
@@ -30,7 +31,7 @@ function Form() {
 }
 function RequestForm(){
   const query=useSearchParams();
-  const requested=query.get('product')||'';
+  const requested=requestProductKey(query.get('product')||'');
   const initialSlug=requested==='always-pursue-gratitude'?'apg'
     :['passion-guava-pineapple','passion-guava-pineapple-lemonade','passion-fruit-guava-pineapple-lemonade'].includes(requested)?'passion-guava-pineapple'
     :requested==='soursop-chai'||requested==='soursop-chai-sea-moss-gel'?'soursop-chai-gel'
@@ -182,7 +183,7 @@ function RequestForm(){
         <p className="mt-3 text-sm leading-6 text-stone-700">
           Ask us about these flavors. Nothing is charged yet.
           We’ll check what’s available and confirm the full total before you pay.
-          Serenbe pickup is during market hours on dates we attend. <Link href="/preorder" className="font-semibold underline">Check market options</Link> before traveling.
+          {SERENBE_PICKUP} <Link href="/preorder" className="font-semibold underline">Check market options</Link>
         </p>
       </header>
       {uncertain&&<aside role="status" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">

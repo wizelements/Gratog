@@ -437,15 +437,15 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
               Georgia online shop • small-batch favorites
             </p>
             <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-tight text-stone-950 md:text-5xl">
-              Order for yourself. No market visit needed.
+              Request your favorites. No market visit needed.
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-stone-700">
-              Select your drinks or sea moss, add them to your cart, and check your full address for local delivery at checkout. Only eligible items and confirmed options can proceed to payment.
+              Send a request for drinks or sea moss at no charge. We’ll check availability, timing and fees before sending a separate Square payment link.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2 text-sm font-medium text-emerald-900">
               <span className="rounded-full bg-white px-4 py-2 shadow-sm">Georgia orders only</span>
               <span className="rounded-full bg-white px-4 py-2 shadow-sm">No market visit required for eligible orders</span>
-              <span className="rounded-full bg-white px-4 py-2 shadow-sm">Secure checkout</span>
+              <span className="rounded-full bg-white px-4 py-2 shadow-sm">No charge to request</span>
             </div>
             {!infoMode ? (
               <Link href="/catalog?mode=info" className="mt-6 inline-flex items-center text-sm font-semibold text-emerald-800 underline-offset-4 hover:underline">
@@ -460,12 +460,12 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
             )}
             
             {!infoMode && (
-              <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm" aria-label="How to order for delivery">
-                <h2 className="text-xl font-semibold text-stone-950">Ordering for yourself? Here’s how.</h2>
+              <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-emerald-200 bg-white p-5 text-left shadow-sm" aria-label="How to request an order">
+                <h2 className="text-xl font-semibold text-stone-950">How to request an order</h2>
                 <ol className="mt-3 grid gap-3 text-sm leading-6 text-stone-700 sm:grid-cols-3">
-                  <li><strong>1. Add your favorites.</strong> Select products and quantities below.</li>
-                  <li><strong>2. Check delivery.</strong> Enter your complete address in checkout; availability and fees are confirmed there.</li>
-                  <li><strong>3. Review and pay.</strong> Confirm the order and delivery details before paying.</li>
+                  <li><strong>1. Choose your items.</strong> Use the request option on a product or add it to your cart when available.</li>
+                  <li><strong>2. Send your request.</strong> Enter your complete address in checkout for delivery or shipping. A request doesn’t reserve stock.</li>
+                  <li><strong>3. Wait for confirmation.</strong> We’ll review the total with you. Only eligible items and confirmed options can proceed to payment.</li>
                 </ol>
                 <p className="mt-4 text-sm text-stone-600">Want Browns Mill-area Monday pickup instead? <Link href="/contact?request=non-market-pickup" className="font-semibold text-emerald-800 underline underline-offset-4">Ask about a non-market appointment</Link>. Online appointment booking is not open yet.</p>
               </div>
@@ -498,14 +498,14 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
               <p className="text-sm font-bold uppercase tracking-[0.18em] text-emerald-700">Weekly menu email</p>
               <h2 className="mt-2 text-2xl font-semibold text-stone-950">Prefer to pick up at a market?</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">
-                Market pickup is separate from your personal delivery order. Only choose this if you want to visit one of our participating Georgia markets.
+                Market pickup is separate from regular orders. Ask our team about dates and availability before making a trip.
               </p>
               <Button asChild variant="outline" className="mt-4 h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
                 <Link
                   href="/preorder?utm_source=catalog_banner&utm_campaign=weekly_menu_drop"
                   onClick={() => track('catalog_preorder_click', { source: 'catalog_lead_banner' })}
                 >
-                  Explore market preorders
+                  Check market options
                 </Link>
               </Button>
             </div>
@@ -513,7 +513,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
               intent="weekly_menu_email"
               source="catalog_page"
               title="Email me the weekly menu"
-              description="Get the menu, pickup reminders, and preorder window before market day."
+              description="Get menu updates and pickup details when available."
               cta="Email me the menu"
               collectEmail
               collectPhone={false}

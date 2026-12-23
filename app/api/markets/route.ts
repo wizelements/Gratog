@@ -1,3 +1,4 @@
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { getActiveMarketPickups } from '@/data/markets';
@@ -18,6 +19,12 @@ const NO_STORE_HEADERS = {
 };
 
 function normalizePublicMarket(market: Record<string, any>) {
+  if (market.id === 'serenbe') {
+    // Advertise regular hours without routing customers to a past event.
+    return { ...market, address:'', addressLine:'', mapsUrl:'', parkingNotes:'',
+      pickupPolicy:SERENBE_PICKUP, timeZone:'America/New_York',
+      directionsIntegrity:{isValid:false,warnings:['Awaiting confirmation of the meeting point.']} };
+  }
   const canonicalMapsUrl = getCanonicalMarketDirectionsUrl(market);
   const addressLine = buildMarketAddressLine(market);
   const directionsIntegrity = validateMarketDirectionsConsistency({
@@ -62,7 +69,7 @@ export async function GET() {
       return NextResponse.json(
         {
           success: true,
-          markets: fallbackMarkets,
+          markets: fallbackMarkets.map(normalizePublicMarket),
           count: fallbackMarkets.length,
           source: 'curated_market_fallback'
         },

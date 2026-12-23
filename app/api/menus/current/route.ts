@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getActiveMenu } from '@/lib/menus/repository';
+import { readPublicSelection } from '@/lib/menus/read-public-selection';
 import { logger } from '@/lib/logger';
 
 export const runtime = 'nodejs';
@@ -18,7 +18,7 @@ const NO_STORE_HEADERS = {
  */
 export async function GET() {
   try {
-    const menu = await getActiveMenu();
+    const menu = (await readPublicSelection())?.menu ?? null;
 
     return NextResponse.json(
       {
@@ -27,7 +27,7 @@ export async function GET() {
       },
       { headers: NO_STORE_HEADERS }
     );
-  } catch (error: any) {
+  } catch (error) {
     logger.error('API', 'Current menu fetch error', error);
 
     return NextResponse.json(
