@@ -18,7 +18,7 @@ import { track } from '@/utils/analytics';
 import { PUBLIC_PRODUCT_COPY_FALLBACK } from '@/lib/public-product-copy';
 import RetentionForm from '@/components/RetentionForm';
 import { getActiveProducts, getProductBySlugOrId } from '@/data/products';
-import { canSelectOrderVariant, hasPositiveCheckoutStock, isArchivedProduct, marketPreorderHref } from '@/lib/request-handoff.mjs';
+import { canSelectOrderVariant, hasPositiveCheckoutStock, isArchivedProduct, marketPreorderHref, withMarketQuote } from '@/lib/request-handoff.mjs';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://tasteofgratitude.shop';
 
@@ -47,7 +47,7 @@ export default function ProductDetailClient({ product, slug }) {
     ? '/request-a-flavor?product=blue-lotus-gel'
     : needsOrderRequest
       ? `/order-request?product=${preorderSource}`
-      : marketPreorderHref(product?.slug || product?.id || slug);
+      : withMarketQuote(marketPreorderHref(product?.slug || product?.id || slug), selectedVariation?.price || product?.price);
   const productCategoryLabel = product?.categoryLabel || product?.displayCategory || product?.category || product?.intelligentCategory || 'Weekly market item';
 
   // Set default variation on mount
@@ -171,9 +171,9 @@ export default function ProductDetailClient({ product, slug }) {
     product.storageInstructions ||
     product.careInstructions ||
     'Keep refrigerated and follow the storage instructions on the label.';
-  const pickupGuidance = product.isPreorder
-    ? 'Preorder items are made for your selected pickup date. Choose your market and pickup day during checkout.'
-    : 'Choose market pickup or eligible local delivery during checkout. Pickup details are confirmed before payment.';
+  const pickupGuidance = isMarketOnly
+    ? 'Ask us to confirm availability, the pickup date and the meeting point before traveling.'
+    : 'Ask about pickup or local delivery. We’ll confirm the details and price before payment.';
   const isGel = /\bgel\b/i.test(product.name || '') || ['gel', 'gels'].includes(String(product.category || '').toLowerCase());
   const routineUse =
     product.recommendedUse ||
@@ -183,16 +183,18 @@ export default function ProductDetailClient({ product, slug }) {
   const productStory =
     product.productStory ||
     product.story ||
-    `This product is part of Taste of Gratitude's weekly small-batch menu: simple ingredients, careful preparation, and market-made freshness.`;
-  const intendedUse =
-    product.intendedUse ||
-    'Explore the ingredients, flavor, and serving suggestions to see if this is right for you.';
+    'Ask us about the current batch and serving suggestions.';
   const customerQuote = product.testimonialVerified === true
     ? (product.customerQuote || product.testimonial || null)
     : null;
   const allergens = Array.isArray(product.allergens) ? product.allergens.filter(Boolean) : [];
-  const pickupInfo = product.pickupAvailability || pickupGuidance;
-  const shippingInfo = `Georgia shipping destinations only, for eligible items. ${product.shippingAvailability || 'Shipping options and fees are confirmed before payment.'}`;
+  // A recurring schedule in descriptive copy is not a confirmed occurrence.
+  const pickupInfo = isArchived ? 'This archived item is unavailable for pickup.'
+    : isMarketOnly || !checkoutReady ? pickupGuidance
+    : product.pickupAvailability || pickupGuidance;
+  const shippingInfo = isArchived ? 'Shipping is unavailable for this item.'
+    : isMarketOnly ? 'Market pickup only. Please wait for confirmation before making a trip.'
+    : `Georgia shipping destinations only, for eligible items. ${product.shippingAvailability || 'Shipping options and fees are confirmed before payment.'}`;
   const pairingProducts = (Array.isArray(product.pairings) ? product.pairings : [])
     .map((id) => getProductBySlugOrId(id))
     .filter(Boolean)
@@ -642,8 +644,8 @@ export default function ProductDetailClient({ product, slug }) {
         <section className="mt-12 rounded-2xl bg-emerald-50 p-6">
           <div className="mb-5 text-center">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-700">Pairs well with</p>
-            <h2 className="mt-2 text-2xl font-semibold text-gray-900">Try another flavor from the weekly menu.</h2>
-            <p className="mt-2 text-gray-600">These pairings come from the curated weekly market product source.</p>
+            <h2 className="mt-2 text-2xl font-semibold text-gray-900">Explore another flavor.</h2>
+            <p className="mt-2 text-gray-600">Ask us which favorites are available for your next order.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
             {relatedProducts.map((related) => (

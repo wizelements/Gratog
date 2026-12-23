@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canSelectOrderVariant, hasPositiveCheckoutStock, initialRequestFulfillment, isArchivedProduct, marketPreorderHref, marketContactHref, marketContactMessage } from '../../lib/request-handoff.mjs';
+import { catalogAvailabilityLabel, canSelectOrderVariant, hasPositiveCheckoutStock, initialRequestFulfillment, isArchivedProduct, marketPreorderHref, marketContactHref, marketContactMessage } from '../../lib/request-handoff.mjs';
 
 test('request-only and unavailable products cannot select a size that gets lost', () => {
   assert.equal(canSelectOrderVariant({checkoutReady:false,stock:10}), false);
@@ -126,4 +126,35 @@ test('a size inquiry retains the requested label, displayed estimate and market 
   assert.equal(bad.searchParams.has('size'),false);
   assert.equal(bad.searchParams.has('seenCents'),false);
   assert.match(sizeInquiryText(bad.searchParams,'This flavor'),/for delivery/);
+});
+
+test('listing flags and counts do not promise a market visit or a reservation', () => {
+  for (const item of [{stock:0}, {stock:2}, {stock:12,inventoryVerified:false}]) {
+    assert.equal(catalogAvailabilityLabel(item),'Check availability');
+  }
+  assert.equal(catalogAvailabilityLabel({isPreorder:true,stock:0}),'Ask about market pickup');
+  assert.equal(catalogAvailabilityLabel({soldOut:true,isPreorder:true}),'Sold out');
+  assert.equal(catalogAvailabilityLabel({isArchived:true}),'Archived');
+  assert.equal(catalogAvailabilityLabel({stock:1,inventoryVerified:true,checkoutReady:true}),null);
+  for (const path of ['components/ProductCard.jsx','components/EnhancedProductCard.jsx']) {
+    const code=readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+    assert.match(code,/catalogAvailabilityLabel\(product\)/);
+    assert.doesNotMatch(code,/Preorder for Saturday|Preorder for market pickup|Limited stock/);
+  }
+});
+
+test('editable inquiries match merchant capitalization without altering the catalog',async()=>{
+  const {sizeInquiryText}=await import('../../lib/request-handoff.mjs');
+  assert.match(marketContactMessage('Supplemint','Serenbe'),/SuppleMint at Serenbe/);
+  assert.match(sizeInquiryText(new URLSearchParams('size=16oz&seenCents=1199'),'Supplemint','Serenbe'),
+    /16 oz SuppleMint at Serenbe.*\$11\.99/);
+});
+
+test('descriptive pickup copy cannot advertise an occurrence on an inquiry-only product',()=>{
+  const detail=readFileSync(new URL('../../app/product/[slug]/ProductDetailClient.jsx',import.meta.url),'utf8');
+  assert.match(detail,/const pickupGuidance = isMarketOnly/);
+  assert.match(detail,/isMarketOnly \|\| !checkoutReady \? pickupGuidance/);
+  assert.match(detail,/Market pickup only. Please wait for confirmation/);
+  assert.match(detail,/This archived item is unavailable for pickup/);
+  assert.doesNotMatch(detail,/const pickupInfo = product\.pickupAvailability/);
 });

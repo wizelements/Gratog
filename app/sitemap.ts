@@ -28,7 +28,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Static pages
   const staticPages = [
     '',
-    '/menu',
+    '/weekly-menu',
+    '/events',
+    '/wholesale',
     '/catalog',
     '/about',
     '/contact',
@@ -44,7 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const staticEntries: MetadataRoute.Sitemap = staticPages.map((path) => ({
     url: `${baseUrl}${path}`,
-    lastModified: new Date(),
+
     changeFrequency: (path === '' ? 'daily' : 'weekly') as 'daily' | 'weekly',
     priority: path === '' ? 1 : path === '/catalog' ? 0.9 : 0.7,
   }));
@@ -61,7 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       productEntries = products.map((product: { reference: string; updatedAt?: string }) => ({
         url: `${baseUrl}/product/${product.reference}`,
         lastModified: product.updatedAt && !Number.isNaN(Date.parse(product.updatedAt))
-          ? new Date(product.updatedAt) : new Date(),
+          ? new Date(product.updatedAt) : undefined,
         changeFrequency: 'weekly' as const,
         priority: 0.8,
       }));

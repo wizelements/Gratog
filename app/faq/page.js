@@ -1,4 +1,5 @@
 'use client';
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { ChevronDown, HelpCircle, ShoppingCart, Package, Truck, CreditCard, Leaf, Heart } from 'lucide-react';
@@ -58,7 +59,7 @@ const faqCategories = [
     questions: [
       {
         question: 'How do I place an order?',
-        answer: 'For Serenbe pickup, see the weekly menu and follow the preorder steps. For other pickup, delivery, or Georgia shipping, send us your order details. We’ll confirm availability and the full price before you pay through Square.'
+        answer: 'For Serenbe pickup, use the weekly menu to ask about availability during market hours. For other pickup, delivery, or Georgia shipping, send us your order details. We’ll confirm availability and the full price before you pay through Square.'
       },
       {
         question: 'What payment methods do you accept?',
@@ -85,7 +86,7 @@ const faqCategories = [
     questions: [
       {
         question: 'Where can I pick up my order?',
-        answer: 'For market pickup, visit our Serenbe Farmers Market booth on scheduled Saturdays. See /markets for current details and preorder deadlines.'
+        answer: SERENBE_PICKUP
       },
       {
         question: 'Do you offer local delivery?',
@@ -135,7 +136,7 @@ const faqCategories = [
       },
       {
         question: 'Do you offer market events or pop-ups?',
-        answer: 'We share event news by email and on social media. For now, you can find us at Serenbe.'
+        answer: 'We share event news by email and on social media. Check with us before visiting Serenbe.'
       },
       {
         question: 'Can I share my sea moss journey on your platform?',

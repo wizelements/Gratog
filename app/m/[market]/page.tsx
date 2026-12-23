@@ -1,7 +1,9 @@
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import Link from 'next/link';
 import FlavorFinder from '@/components/market/FlavorFinder';
 import { notFound } from 'next/navigation';
 import { getActiveMarketPickups } from '@/data/markets';
+import { marketContactHref, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 import { getStorefrontCatalogSnapshot } from '@/lib/storefront-products';
 import {
   buildMarketQrMenu,
@@ -13,17 +15,10 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 export const metadata = {
   title: 'Market Menu | Taste of Gratitude',
-  description: 'Explore bottled lemonades, fresh juices, sea moss and prepared drinks at the Taste of Gratitude market booth.',
+  description: 'Browse drinks and sea moss. Ask our team about the next market date, location and product availability.',
 };
 
 type PageProps = { params: Promise<{ market: string }> };
-
-function displayTime(value: string): string {
-  const [hourRaw, minute = '00'] = value.split(':');
-  const hour = Number(hourRaw);
-  if (!Number.isFinite(hour)) return value;
-  return `${hour % 12 || 12}:${minute} ${hour >= 12 ? 'PM' : 'AM'}`;
-}
 
 export default async function MarketQrPage({ params }: PageProps) {
   const requested = (await params).market;
@@ -44,41 +39,37 @@ export default async function MarketQrPage({ params }: PageProps) {
   }
   const entries = buildMarketQrMenu(storefrontProducts);
   const groups = [
-    { id: 'lemonade', title: 'Bottled Lemonades', detail: '16 oz bottles, ask about today\'s flavors' },
+    { id: 'lemonade', title: 'Bottled Lemonades', detail: '16 oz bottles, ask about available flavors' },
     { id: 'juice', title: 'Bottled Juices', detail: 'Fresh bottled drinks, ask about current batches' },
-    { id: 'gel', title: 'Sea Moss Gel', detail: 'Prepared in small batches; ask about size and availability' },
+    { id: 'gel', title: 'Sea Moss Gel', detail: 'Ask about jar sizes and availability' },
   ] as const;
-  const [opening, closing] = market.hours.split('-');
+  const inquiryHref = marketContactHref('', market.id);
 
   return (
     <main className="min-h-screen bg-[#faf8f2] text-stone-950">
       <header className="bg-emerald-950 text-white">
         <div className="mx-auto max-w-3xl px-5 py-8 sm:py-11">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-200">Taste of Gratitude · Market Menu</p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Explore what we're making</h1>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Explore our market favorites</h1>
           <h2 className="mt-5 text-xl font-semibold text-white">{market.name}</h2>
-          <p className="mt-1 text-sm text-emerald-100">{market.addressLine}</p>
-          <p className="mt-1 text-sm text-emerald-100">
-            {market.pickupDays} · {displayTime(opening || '')} – {displayTime(closing || '')}
-          </p>
           <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-50">
-            Browse ingredients and prices while you're here. Ask our booth team what is in stock right now.
-            No account or signup is required to view the menu.
+            Browse ingredients and prices here. {market.id==='serenbe'?SERENBE_PICKUP:'Ask us to confirm the date, location and availability.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <a href="#bottled-menu" className="rounded-full bg-white px-5 py-3 text-sm font-bold text-emerald-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">See bottled menu</a>
-            <a href="#booth-menu" className="rounded-full border border-emerald-200 px-5 py-3 text-sm font-bold text-white">Prepared at the booth</a>
+            <a href="#booth-menu" className="rounded-full border border-emerald-200 px-5 py-3 text-sm font-bold text-white">Prepared drinks & food</a>
+            <Link href={inquiryHref} className="rounded-full border border-emerald-200 px-5 py-3 text-sm font-bold text-white">
+              Ask about {market.shortName}
+            </Link>
           </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-3xl space-y-10 px-4 py-8 sm:px-5">
-        <section aria-label="How market orders work" className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="font-bold text-amber-950">See something you love? Ask at the booth.</h2>
+        <section aria-label="Market availability" className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <h2 className="font-bold text-amber-950">See something you love?</h2>
           <p className="mt-2 text-sm leading-6 text-amber-950">
-            This QR menu is informational while market-specific digital stock and Square checkout
-            are being verified. Nothing here is an online order, reservation or payment.
-            Our team can confirm stock and complete in-person purchases.
+            Nothing here is an online order, reservation or payment. Ask us about a product below or check with our team at the booth.
           </p>
         </section>
 
@@ -87,9 +78,7 @@ export default async function MarketQrPage({ params }: PageProps) {
         <section id="bottled-menu" aria-labelledby="bottled-heading" className="scroll-mt-5">
           <h2 id="bottled-heading" className="text-2xl font-bold">Bottled drinks & sea moss</h2>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            These are our approved bottled product lines. They are the only product families
-            eligible for future digital market purchasing, after live availability is certified.
-            Today's stock must be confirmed at the booth.
+            Please confirm the full ingredient list with us before ordering, especially if you have allergies.
           </p>
           {groups.map(group => (
             <section key={group.id} aria-label={group.title} className="mt-7">
@@ -104,7 +93,6 @@ export default async function MarketQrPage({ params }: PageProps) {
                         ${(item.approvedPriceCents / 100).toFixed(2)}
                       </span>
                     </div>
-                    <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-stone-600">Ask at booth for availability</p>
                     {item.ingredients.length ? (
                       <p className="mt-3 text-sm leading-6 text-stone-700">
                         <span className="font-semibold">Ingredients:</span> {item.ingredients.join(' · ')}
@@ -117,6 +105,10 @@ export default async function MarketQrPage({ params }: PageProps) {
                     {item.allergens.length > 0 && (
                       <p className="mt-2 text-sm font-semibold text-stone-700">Allergen notes: {item.allergens.join(' · ')}</p>
                     )}
+                    <Link href={sizeInquiryHref(item.slug, item.kind === 'lemonade' ? '16 oz' : null, item.approvedPriceCents, market.id, null)}
+                      className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800 underline underline-offset-4">
+                      Ask about {item.name}
+                    </Link>
                   </article>
                 ))}
               </div>
@@ -127,9 +119,7 @@ export default async function MarketQrPage({ params }: PageProps) {
         <section id="booth-menu" aria-labelledby="booth-heading" className="scroll-mt-5">
           <h2 id="booth-heading" className="text-2xl font-bold">Explore the booth menu</h2>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            Boba, refreshers, shots, teas and other prepared items are information-only online.
-            They are ordered directly with our team, not through the digital cart.
-            Ask for today's specific flavors, prices and allergy information.
+            Ask about available flavors, prices and allergens. Order prepared items in person when available.
           </p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {MARKET_INFORMATIONAL_CATEGORIES.map(category => (
@@ -145,20 +135,12 @@ export default async function MarketQrPage({ params }: PageProps) {
         <section className="rounded-2xl border border-emerald-100 bg-white p-5">
           <h2 className="text-lg font-bold">Planning a future market visit?</h2>
           <p className="mt-2 text-sm leading-6 text-stone-600">
-            Market preorders are separate from today's booth menu and subject to batch capacity,
-            market pickup dates and secure checkout verification.
+            Tell us what you’re looking for and when you’d like to visit. Wait for our team to confirm the details before making a trip.
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <Link href={`/preorder?market=${encodeURIComponent(market.id)}`}
+            <Link href={inquiryHref}
               className="rounded-full border border-emerald-700 px-5 py-3 text-sm font-semibold text-emerald-900">
-              Explore market preorders
-            </Link>
-            <a href={market.mapsUrl} target="_blank" rel="noopener noreferrer"
-              className="rounded-full border border-stone-300 px-5 py-3 text-sm font-semibold text-stone-900">
-              Directions
-            </a>
-            <Link href="/markets" className="rounded-full border border-stone-300 px-5 py-3 text-sm font-semibold text-stone-900">
-              Other markets
+              Ask about visiting {market.shortName}
             </Link>
           </div>
         </section>

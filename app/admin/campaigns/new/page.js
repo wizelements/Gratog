@@ -44,8 +44,6 @@ function sanitizeHtml(html) {
 export default function NewCampaignPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [estimatedRecipients, setEstimatedRecipients] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
   
   // Campaign data
@@ -58,14 +56,6 @@ export default function NewCampaignPage() {
     scheduledFor: null
   });
 
-  // AI generation options
-  const [aiOptions, setAiOptions] = useState({
-    type: 'promotional',
-    tone: 'warm',
-    length: 'medium',
-    customPrompt: ''
-  });
-
   // Segment builder
   const [segments, setSegments] = useState({
     purchaseFrequency: '',
@@ -75,125 +65,12 @@ export default function NewCampaignPage() {
     inactive: false
   });
 
-  // Fetch estimated recipients when segments change
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchEstimatedRecipients();
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [segments]);
-
-  const fetchEstimatedRecipients = async () => {
-    try {
-      const params = new URLSearchParams();
-      Object.entries(segments).forEach(([key, value]) => {
-        if (value) params.append(key, value);
-      });
-
-      const response = await adminFetch(`/api/admin/customers?${params}`, {
-        credentials: 'include'
-      });
-
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const data = await response.json();
-      setEstimatedRecipients(data.count || 0);
-    } catch (error) {
-      logger.error('Admin', 'Failed to fetch recipients', error);
-    }
-  };
-
-  const sendTestEmail = async () => {
-    if (!campaignData.subject || !campaignData.body) {
-      toast.error('Please add subject and content first');
-      return;
-    }
-    
-    try {
-      setLoading(true);
-      const response = await adminFetch('/api/admin/campaigns/test', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: campaignData.subject,
-          preheader: campaignData.preheader,
-          body: campaignData.body
-        })
-      });
-      
-      if (!response.ok) throw new Error('Failed to send test');
-      
-      const data = await response.json();
-      if (data.success) {
-        toast.success(`Test email sent to ${data.sentTo}`);
-      } else {
-        throw new Error(data.error || 'Failed to send');
-      }
-    } catch (error) {
-      toast.error(error.message || 'Failed to send test email');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const generateWithAI = async () => {
-    if (generating) return;
-    
-    try {
-      setGenerating(true);
-      toast.info('Generating newsletter with AI...');
-
-      const response = await adminFetch('/api/admin/campaigns/generate', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(aiOptions)
-      });
-
-      if (!response.ok) throw new Error('AI generation failed');
-
-      const data = await response.json();
-      
-      if (data.success && data.content) {
-        setCampaignData(prev => ({
-          ...prev,
-          subject: data.content.subject,
-          preheader: data.content.preheader,
-          body: data.content.body
-        }));
-        toast.success('Newsletter generated successfully!');
-      } else {
-        throw new Error(data.error || 'Generation failed');
-      }
-    } catch (error) {
-      logger.error('Admin', 'AI generation error', error);
-      toast.error(error.message || 'Failed to generate newsletter');
-    } finally {
-      setGenerating(false);
-    }
-  };
-
   const saveCampaign = async (asDraft = true) => {
     try {
       // Client-side validation
       if (!campaignData.name || !campaignData.subject || !campaignData.body) {
         toast.error('Please fill in all required fields');
         return;
-      }
-
-      // Validate scheduled time if provided
-      if (campaignData.scheduledFor) {
-        const scheduledDate = new Date(campaignData.scheduledFor);
-        if (Number.isNaN(scheduledDate.getTime())) {
-          toast.error('Invalid scheduled date/time');
-          return;
-        }
-        if (scheduledDate < new Date()) {
-          toast.error('Scheduled send time must be in the future');
-          return;
-        }
       }
 
       setLoading(true);
@@ -205,9 +82,9 @@ export default function NewCampaignPage() {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          ...campaignData,
-          segmentCriteria: segments,
-          scheduledFor: campaignData.scheduledFor
+          name:campaignData.name.trim(),subject:campaignData.subject.trim(),
+          body:campaignData.body,preheader:campaignData.preheader,
+          segmentCriteria:Object.fromEntries(Object.entries(segments).filter(([,value])=>value!==''&&value!=='all'&&value!==false)),
         })
       });
 
@@ -229,7 +106,7 @@ export default function NewCampaignPage() {
         throw new Error(data?.error || `Request failed with status ${response.status}`);
       }
       
-      if (!data?.success) {
+      if (!data?.success || data.campaign?.status!=='draft' || !data.campaign?.id) {
         throw new Error(data?.error || 'Failed to create campaign');
       }
 
@@ -252,7 +129,7 @@ export default function NewCampaignPage() {
         </Button>
         <div>
           <h1 className="text-3xl font-bold">Create New Campaign</h1>
-          <p className="text-muted-foreground mt-1">Design and send email campaigns with AI-powered content</p>
+          <p className="text-muted-foreground mt-1">Write and preview an email draft. Nothing is sent here.</p>
         </div>
       </div>
 
@@ -295,82 +172,6 @@ export default function NewCampaignPage() {
             </div>
           </Card>
 
-          {/* AI Content Generator */}
-          <Card className="p-6 border-[#D4AF37] border-2">
-            <div className="flex items-center gap-2 mb-4">
-              <Sparkles className="h-5 w-5 text-[#D4AF37]" />
-              <h2 className="text-lg font-semibold">AI Content Generator</h2>
-            </div>
-            
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <Label htmlFor="type">Newsletter Type</Label>
-                  <Select value={aiOptions.type} onValueChange={(value) => setAiOptions({ ...aiOptions, type: value })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="promotional">Promotional</SelectItem>
-                      <SelectItem value="educational">Educational</SelectItem>
-                      <SelectItem value="announcement">Announcement</SelectItem>
-                      <SelectItem value="seasonal">Seasonal</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label htmlFor="tone">Tone</Label>
-                  <Select value={aiOptions.tone} onValueChange={(value) => setAiOptions({ ...aiOptions, tone: value })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="warm">Warm</SelectItem>
-                      <SelectItem value="professional">Professional</SelectItem>
-                      <SelectItem value="playful">Playful</SelectItem>
-                      <SelectItem value="inspirational">Inspirational</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label htmlFor="length">Length</Label>
-                  <Select value={aiOptions.length} onValueChange={(value) => setAiOptions({ ...aiOptions, length: value })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="short">Short</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="long">Long</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="customPrompt">Additional Instructions (Optional)</Label>
-                <Textarea
-                  id="customPrompt"
-                  placeholder="e.g., Include information about our new product line, mention 20% discount..."
-                  value={aiOptions.customPrompt}
-                  onChange={(e) => setAiOptions({ ...aiOptions, customPrompt: e.target.value })}
-                  rows={3}
-                />
-              </div>
-
-              <Button 
-                onClick={generateWithAI}
-                disabled={generating}
-                className="w-full bg-gradient-to-r from-[#059669] to-[#14b8a6] hover:opacity-90"
-              >
-                <Sparkles className="h-4 w-4 mr-2" />
-                {generating ? 'Generating...' : 'Generate Content with AI'}
-              </Button>
-            </div>
-          </Card>
-
           {/* Email Body */}
           <Card className="p-6">
             <h2 className="text-lg font-semibold mb-4">Email Content *</h2>
@@ -395,7 +196,7 @@ export default function NewCampaignPage() {
               <h2 className="text-lg font-semibold">Audience</h2>
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Users className="h-4 w-4" />
-                <span>{estimatedRecipients} recipients</span>
+                <span>Audience estimate unavailable</span>
               </div>
             </div>
 
@@ -466,7 +267,7 @@ export default function NewCampaignPage() {
                   <SelectContent>
                     <SelectItem value="all">All</SelectItem>
                     <SelectItem value="active">Active (3+ day streak)</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="none">No participation</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -488,33 +289,7 @@ export default function NewCampaignPage() {
           <Card className="p-6">
             <h2 className="text-lg font-semibold mb-4">Actions</h2>
             <div className="space-y-3">
-              {/* Schedule Option */}
-              <div className="space-y-2">
-                <Label>Schedule Send (Optional)</Label>
-                <Input
-                  type="datetime-local"
-                  value={campaignData.scheduledFor ? new Date(campaignData.scheduledFor).toISOString().slice(0, 16) : ''}
-                  onChange={(e) => setCampaignData({ 
-                    ...campaignData, 
-                    scheduledFor: e.target.value ? new Date(e.target.value).toISOString() : null 
-                  })}
-                  min={new Date().toISOString().slice(0, 16)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Leave empty to save as draft
-                </p>
-              </div>
-
-              <Button
-                variant="outline"
-                onClick={sendTestEmail}
-                disabled={loading || !campaignData.body}
-                className="w-full"
-              >
-                <Mail className="h-4 w-4 mr-2" />
-                Send Test to Myself
-              </Button>
-
+              <p className="text-sm">Campaigns save as drafts. Generation, recipient estimates, test delivery and scheduling are unavailable until the services and consent checks are verified.</p>
               <Button
                 onClick={() => saveCampaign(true)}
                 disabled={loading}
@@ -523,15 +298,6 @@ export default function NewCampaignPage() {
               >
                 <Save className="h-4 w-4 mr-2" />
                 Save as Draft
-              </Button>
-              
-              <Button
-                onClick={() => saveCampaign(false)}
-                disabled={loading || !campaignData.name || !campaignData.subject || !campaignData.body}
-                className="w-full bg-[#059669] hover:bg-[#047857]"
-              >
-                <Send className="h-4 w-4 mr-2" />
-                Create & Review
               </Button>
               
               <Button

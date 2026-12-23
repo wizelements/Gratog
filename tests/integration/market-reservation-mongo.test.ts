@@ -63,3 +63,36 @@ describe('Market multi-item stock holds: real disposable MongoDB transactions',(
     }
   },30000);
 });
+
+import { reviewRequest, reviewSchema } from '@/lib/commerce/request-review';
+
+run('keeps one reviewer, rejects stale edits and recalculates an uncharged quote', async()=>{
+  const client=new MongoClient(uri,{serverSelectionTimeoutMS:8000});
+  const db=client.db('tog_review_'+randomUUID().replaceAll('-',''));
+  const requests=db.collection<any>('nonmarket_order_requests');
+  const requestId='nonmarket_order_request_'+'a'.repeat(64);
+  const base={requestId,note:'Fixture',version:0,action:'claim' as const};
+  try {
+    await requests.insertOne({_id:requestId,status:'awaiting_merchant_review',merchandiseTotalCents:3198,
+      paymentStatus:'not_charged',capacityReserved:false});
+    const results=await Promise.all(['one','two'].map(actor=>reviewRequest(requests,base,actor)));
+    expect(results.filter(r=>r.code===409)).toHaveLength(1);
+    const actor=(await requests.findOne({_id:requestId}))!.assignedTo;
+    const quote={taxCents:200,feeCents:400};
+    expect(reviewSchema.safeParse({...base,action:'quote',quote,totalCents:1}).success).toBe(false);
+    expect((await reviewRequest(requests,{...base,action:'quote',quote,version:1},actor)).code).toBe(409);
+    await requests.updateOne({_id:requestId},{$inc:{reviewVersion:1}});
+    expect((await reviewRequest(requests,{...base,action:'availability',version:1},actor)).code).toBe(409);
+    expect((await reviewRequest(requests,{...base,action:'availability',version:2},actor)).version).toBe(3);
+    expect((await reviewRequest(requests,{...base,action:'quote',quote,version:3},actor)).version).toBe(4);
+    const row=await requests.findOne({_id:requestId});
+    expect(row).toMatchObject({finalQuote:{totalCents:3798},paymentStatus:'not_charged',capacityReserved:false});
+    expect(row!.reviewHistory).toHaveLength(3);
+    expect((await reviewRequest(requests,{...base,action:'decline',version:4},actor)).version).toBe(5);
+    expect((await reviewRequest(requests,{...base,version:5},actor)).code).toBe(409);
+    expect((await requests.findOne({_id:requestId}))!.finalQuote).toBeNull();
+  } finally {
+    await db.dropDatabase();
+    await client.close();
+  }
+},30000);

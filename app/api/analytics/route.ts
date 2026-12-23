@@ -2,6 +2,9 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db-optimized';
+import { withAdminMiddleware } from '@/lib/middleware/admin';
+import { PERMISSIONS } from '@/lib/security';
+import { businessClock } from '@/lib/business-clock';
 import MarketOrder from '@/models/MarketOrder';
 import { EVENT_TYPES, trackEvent } from '@/lib/unified-analytics';
 
@@ -166,37 +169,21 @@ function sanitizeAnalyticsData(eventType: string, properties: Record<string, any
  * GET /api/analytics?period=today|week|month&marketId=xxx
  * Returns analytics data for the dashboard
  */
-export async function GET(request: NextRequest) {
+export const GET = withAdminMiddleware(async (request) => {
   try {
-    const { searchParams } = new URL(request.url);
-    const period = searchParams.get('period') || 'today';
-    const marketId = searchParams.get('marketId') || 'all';
-
-    await connectToDatabase();
-
-    // Calculate date range
-    const now = new Date();
-    let startDate: Date;
-    
-    switch (period) {
-      case 'week':
-        startDate = new Date(now);
-        startDate.setDate(now.getDate() - 7);
-        break;
-      case 'month':
-        startDate = new Date(now);
-        startDate.setMonth(now.getMonth() - 1);
-        break;
-      case 'today':
-      default:
-        startDate = new Date(now);
-        startDate.setHours(0, 0, 0, 0);
-        break;
+    const params = new URL(request.url).searchParams;
+    const period = params.get('period') || 'today';
+    const marketId = params.get('marketId') || 'all';
+    if (!['today', 'week', 'month'].includes(period) || marketId.length > 80) {
+      return NextResponse.json({ error: 'Invalid reporting period or market' }, { status: 400 });
     }
-
-    // Build query
-    const query: any = {
-      createdAt: { $gte: startDate },
+    await connectToDatabase();
+    const now = new Date();
+    const { start, yesterday, hour } = businessClock(now, period);
+    // Gross paid order totals. This collection cannot verify settlement or partial refunds.
+    const query: Record<string, unknown> = {
+      createdAt: { $gte: start, $lte: now },
+      paymentStatus: 'PAID',
       status: { $nin: ['CANCELLED', 'REFUNDED'] },
     };
     if (marketId !== 'all') {
@@ -219,10 +206,10 @@ export async function GET(request: NextRequest) {
       .filter(o => o.paymentMethod === 'CASH' && o.paymentStatus === 'PAID')
       .reduce((sum, o) => sum + o.total, 0);
 
-    const uniquePhones = new Set(orders.map(o => o.customerPhone));
+    const uniquePhones = new Set(orders.map(o => o.customerPhone).filter(Boolean));
     
     // Top items
-    const itemSales: Record<string, { name: string; count: number; revenue: number }> = {};
+    const itemSales: Record<string, { name: string; count: number; revenue: number }> = Object.create(null);
     orders.forEach(order => {
       order.items.forEach((item: any) => {
         if (!itemSales[item.productId]) {
@@ -242,7 +229,7 @@ export async function GET(request: NextRequest) {
     if (period === 'today') {
       for (let h = 0; h < 24; h++) {
         const hourOrders = orders.filter(o => {
-          const orderHour = new Date(o.createdAt).getHours();
+          const orderHour = hour(new Date(o.createdAt));
           return orderHour === h;
         });
         hourlyData.push({
@@ -256,13 +243,7 @@ export async function GET(request: NextRequest) {
     // Daily comparison (yesterday vs today)
     let dailyComparison = 0;
     if (period === 'today') {
-      const yesterdayStart = new Date(startDate);
-      yesterdayStart.setDate(yesterdayStart.getDate() - 1);
-      const yesterdayEnd = new Date(startDate);
-      
-      const yesterdayQuery = { ...query };
-      yesterdayQuery.createdAt = { $gte: yesterdayStart, $lt: yesterdayEnd };
-      
+      const yesterdayQuery = { ...query, createdAt: { $gte: yesterday, $lt: start } };
       const yesterdayOrders = await MarketOrder.find(yesterdayQuery);
       const yesterdayRevenue = yesterdayOrders.reduce((sum, o) => sum + o.total, 0);
       
@@ -281,15 +262,19 @@ export async function GET(request: NextRequest) {
       topItems,
       hourlyData,
       dailyComparison,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
-    console.error('Analytics fetch error:', error);
+    console.error('Market report unavailable');
     return NextResponse.json(
       { error: 'Failed to fetch analytics' },
       { status: 500 }
     );
   }
-}
+}, {
+  permission: PERMISSIONS.ANALYTICS_VIEW,
+  resource: 'analytics',
+  action: 'view',
+});
 
 /**
  * POST /api/analytics

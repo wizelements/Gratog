@@ -1,3 +1,4 @@
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Shield, Truck, RefreshCw, FileText, Mail } from 'lucide-react';
 import Link from 'next/link';
@@ -84,8 +85,8 @@ export default function PoliciesPage() {
             <section className="space-y-3">
               <h3 className="font-semibold text-base">4. Payment</h3>
               <p>
-                We accept major credit cards and debit cards. Payment is processed securely 
-                through Square. By placing an order, you authorize us to charge the payment 
+                A request does not reserve stock or authorize a charge. We confirm the full total before you pay securely 
+                through Square. When you approve payment, you authorize us to charge the payment 
                 method provided for the total order amount.
               </p>
             </section>
@@ -120,8 +121,8 @@ export default function PoliciesPage() {
             <section className="space-y-3">
               <h3 className="font-semibold text-base">Pickup Options</h3>
               <ul className="list-disc list-inside space-y-1">
-                <li>Free pickup available at all our market locations</li>
-                <li>Pickup times are scheduled during market hours</li>
+                <li>{SERENBE_PICKUP}</li>
+                <li>Browns Mill pickup is by appointment only.</li>
                 <li>Orders not picked up within the designated time may be forfeited</li>
                 <li>Please bring your order confirmation for pickup</li>
               </ul>

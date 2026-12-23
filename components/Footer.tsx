@@ -31,7 +31,7 @@ export default function Footer() {
               Taste of Gratitude
             </h3>
             <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-              Fresh lemonades, juices, and sea moss, made in small batches in Atlanta. Visit us at Serenbe or ask about Georgia pickup and delivery.
+              Fresh lemonades, juices, and sea moss, made in small batches in Atlanta. Ask about Serenbe pickup and Georgia delivery.
             </p>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[emerald-600]/10 rounded-full text-xs font-semibold text-[emerald-600]">
               Georgia orders only • Small batch
@@ -63,7 +63,7 @@ export default function Footer() {
                   className="text-muted-foreground hover:text-[emerald-600] transition-colors inline-flex items-center gap-2 group"
                 >
                   <span className="w-0 group-hover:w-2 h-0.5 bg-[emerald-600] transition-all" />
-                  This Week’s Menu
+                  Weekly Menu
                 </Link>
               </li>
               <li>
@@ -91,7 +91,7 @@ export default function Footer() {
                   className="text-muted-foreground hover:text-[emerald-600] transition-colors inline-flex items-center gap-2 group"
                 >
                   <span className="w-0 group-hover:w-2 h-0.5 bg-[emerald-600] transition-all" />
-                  Visit Us at Serenbe
+                  Ask About Serenbe
                 </Link>
               </li>
               <li>

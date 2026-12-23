@@ -59,25 +59,11 @@ export const GET = withAdminMiddleware(
         }
       }
       
-      // Fetch products from unified collection
-      let products = await db.collection('unified_products')
-        .find(query)
-        .sort({ name: 1 })
-        .skip(skip)
-        .limit(limit)
-        .toArray();
-      
-      // Fallback to square_catalog_items if unified is empty
-      if (products.length === 0 && !search && !category) {
-        logger.info('API', 'unified_products empty, falling back to square_catalog_items');
-        products = await db.collection('square_catalog_items')
-          .find(query)
-          .sort({ name: 1 })
-          .skip(skip)
-          .limit(limit)
-          .toArray();
-      }
-      
+      // Keep pagination and counts on a single source for the whole list.
+      const unified=db.collection('unified_products');
+      const source=await unified.findOne({},{projection:{_id:1}})?unified:db.collection('square_catalog_items');
+      const products=await source.find(query).sort({name:1,_id:1}).skip(skip).limit(limit).toArray();
+
       // Get inventory data for all products
       const productIds = products.map((p: any) => p.id);
       const inventory = await db.collection('inventory')
@@ -142,7 +128,7 @@ export const GET = withAdminMiddleware(
       }
       
       // Get total count for pagination
-      const totalCount = await db.collection('unified_products').countDocuments(query);
+      const totalCount = await source.countDocuments(query);
       
       return NextResponse.json({
         success: true,

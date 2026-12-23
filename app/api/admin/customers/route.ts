@@ -85,7 +85,7 @@ export const GET = withAdminMiddleware(
       const [customers, total] = await Promise.all([
         db.collection('customers')
           .find(query)
-          .sort({ [sortField]: sortOrder === 'asc' ? 1 : -1 })
+          .sort({ [sortField]: sortOrder === 'asc' ? 1 : -1, _id: 1 })
           .skip(skip)
           .limit(limit)
           .project({
@@ -93,12 +93,20 @@ export const GET = withAdminMiddleware(
             id: 1,
             name: 1,
             // Email masked for list view
-            email: { 
-              $concat: [
-                { $substr: ['$email', 0, 2] },
-                '***',
-                { $substr: ['$email', { $indexOfBytes: ['$email', '@'] }, -1] }
-              ]
+            email: {
+              $let: {
+                vars: { address: { $cond: [{ $eq: [{ $type: '$email' }, 'string'] }, '$email', ''] } },
+                in: {
+                  $cond: [
+                    { $gt: [{ $indexOfCP: ['$$address', '@'] }, 0] },
+                    { $concat: [
+                      { $substrCP: ['$$address', 0, 1] }, '***',
+                      { $substrCP: ['$$address', { $indexOfCP: ['$$address', '@'] }, { $strLenCP: '$$address' }] },
+                    ] },
+                    null,
+                  ],
+                },
+              },
             },
             createdAt: 1,
             rewards: 1,

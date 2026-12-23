@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
           })),
         },
       },
-      { status: 200 }
+      { status: 200, headers:{'Cache-Control':'private, no-store'} }
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unauthorized';

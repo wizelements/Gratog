@@ -1,6 +1,7 @@
 'use client';
 
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { 
@@ -29,33 +30,12 @@ import Link from "next/link";
 import RetentionForm from "@/components/RetentionForm";
 import ProductVisual from "@/components/ProductVisual";
 import BundleSuggestions from "@/components/preorder/BundleSuggestions";
-import { nextPreorderPickup } from "@/lib/preorder/market-schedule";
+import { requestProductKey } from "@/lib/commerce/request-options";
+import { hasOneMarketOption } from "@/lib/preorder/entry";
 import { isMarketPreorderPermitted } from "@/lib/preorder/eligibility";
 import { resolvePreorderProductReference } from "@/lib/preorder/product-reference";
 import { track } from "@/utils/analytics";
 import { marketContactHref } from '@/lib/request-handoff.mjs';
-
-// Day-of-week labels
-const DAY_LABELS: Record<number, string> = {
-  0: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday',
-  4: 'Thursday', 5: 'Friday', 6: 'Saturday',
-};
-
-// Convert "HH:MM-HH:MM" to display format
-function formatHoursRange(hours: string): string {
-  if (!hours || !hours.includes('-')) return hours || '';
-  const [start, end] = hours.split('-').map(t => t.trim());
-  const fmt = (t: string) => {
-    const [hStr, mStr] = t.split(':');
-    let h = parseInt(hStr, 10);
-    const m = mStr || '00';
-    const ampm = h >= 12 ? 'PM' : 'AM';
-    if (h > 12) h -= 12;
-    if (h === 0) h = 12;
-    return `${h}:${m} ${ampm}`;
-  };
-  return `${fmt(start)} - ${fmt(end)}`;
-}
 
 // Market shape from /api/markets
 interface MarketData {
@@ -73,10 +53,7 @@ interface MarketData {
   isActive: boolean;
   featured: boolean;
   // Derived display fields (computed after fetch)
-  day?: string;
-  displayHours?: string;
   emoji?: string;
-  fullAddress?: string;
 }
 
 // Product type from Square
@@ -91,7 +68,6 @@ interface PreorderItem {
   priceCents: number;
   category: string;
   emoji: string;
-  available: number;
   image?: string;
   description?: string;
   isPopular?: boolean;
@@ -284,22 +260,22 @@ export default function PreorderPage() {
   );
 }
 
-function ProductReferenceNotice() {
+function ProductReferenceNotice({ href }: { href: string }) {
   return (
     <div role="status" className="mx-4 mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
       <p className="font-semibold">We could not confirm the flavor from your link.</p>
-      <p>No item was added from that link. You can choose from the available products or contact us with questions.</p>
+      <p>No item was added from that link. <Link className="font-semibold underline" href={href}>Ask us about this flavor</Link>.</p>
     </div>
   );
 }
 
 function PreorderPageContent() {
   const searchParams = useSearchParams();
-  const marketId = searchParams.get("market");
+  const marketId = searchParams.get("market") || searchParams.get("marketId") || searchParams.get("marketLocationId");
   const utmSource = searchParams.get("utm_source") || searchParams.get("source") || "direct";
   const utmCampaign = searchParams.get("utm_campaign") || "weekly_menu_drop";
   const sourceCategory = searchParams.get("category") || null;
-  const sourceProduct = searchParams.get("product") || null;
+  const sourceProduct = requestProductKey(searchParams.get("product") || "") || null;
   
   const [step, setStep] = useState<"market" | "items" | "checkout">("market");
   const [selectedMarket, setSelectedMarket] = useState<MarketData | null>(null);
@@ -368,10 +344,7 @@ function PreorderPageContent() {
         if (data.success && Array.isArray(data.markets)) {
           const enriched: MarketData[] = data.markets.map((m: any) => ({
             ...m,
-            day: DAY_LABELS[m.dayOfWeek] || 'Saturday',
-            displayHours: formatHoursRange(m.hours),
             emoji: m.featured ? '🏡' : '🏪',
-            fullAddress: m.addressLine || `${m.address}, ${m.city}, ${m.state} ${m.zip}`,
           }));
           setMarkets(enriched);
         }
@@ -403,7 +376,7 @@ function PreorderPageContent() {
         
         // Transform Square products to preorder format
         const transformedProducts = (data.products || [])
-          .filter((p: any) => isMarketPreorderPermitted(p))
+          .filter((p: any) => isMarketPreorderPermitted(p) && hasOneMarketOption(p))
           .map((p: any) => {
             const defaultVariation = Array.isArray(p.variations) ? p.variations[0] : null;
             const name = (p.name || '').toLowerCase();
@@ -417,17 +390,11 @@ function PreorderPageContent() {
               catalogObjectId: p.catalogObjectId || p.variationId || defaultVariation?.id,
               name: p.name,
               size: defaultVariation?.name || p.size || 'Regular',
-              // The storefront's listed/default price is the displayed price.
-              // First variation prices may retain stale Square catalog values.
-              price: Number(p.price) > 0
-                ? Number(p.price)
-                : Number(defaultVariation?.price || (p.priceCents || 0) / 100),
-              priceCents: Number(p.price) > 0
-                ? Math.round(Number(p.price) * 100)
-                : Math.round(Number(defaultVariation?.price || (p.priceCents || 0) / 100) * 100),
+              // Both the product and its sole option were checked above.
+              price: p.price ?? p.priceCents / 100,
+              priceCents: p.priceCents ?? Math.round(p.price * 100),
               category,
               emoji,
-              available: p.stockQuantity ?? 99,
               image: p.image,
               description: p.description,
               isPopular: p.isPopular || name.includes('original'),
@@ -436,7 +403,16 @@ function PreorderPageContent() {
             };
           });
         
-        setProducts(transformedProducts);
+        // Never restore or auto-add an ambiguous or unpriced item.
+        const seen = new Set<string>();
+        const duplicates = new Set<string>();
+        for (const item of transformedProducts) {
+          if (seen.has(item.id)) duplicates.add(item.id);
+          seen.add(item.id);
+        }
+        setProducts(transformedProducts.filter((item: PreorderItem) =>
+          typeof item.id === 'string' && item.id.trim() && !duplicates.has(item.id) &&
+          Number.isSafeInteger(item.priceCents) && item.priceCents > 0));
       } catch (error) {
         console.error('Failed to fetch products:', error);
         toast.error('Could not load products. Please try again.');
@@ -453,14 +429,15 @@ function PreorderPageContent() {
   // once. Never double-add on a React rerender or replace an existing cart.
   const preselectedProductRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!sourceProduct || !cartReady || loadingProducts ||
+    if (!sourceProduct || !cartReady || loadingProducts || marketsLoading || !markets.length ||
+        (marketId && !markets.some(market => market.id === marketId)) ||
         preselectedProductRef.current === sourceProduct) return;
     preselectedProductRef.current = sourceProduct;
     const found = resolvePreorderProductReference(sourceProduct, products);
     setProductReferenceUnconfirmed(!found);
     if (!found) return;
     setCart(current => current[found.id] ? current : { ...current, [found.id]: 1 });
-  }, [sourceProduct, cartReady, loadingProducts, products]);
+  }, [sourceProduct, cartReady, loadingProducts, products, marketsLoading, markets, marketId]);
 
   // Initialize market from URL once markets are loaded
   useEffect(() => {
@@ -484,7 +461,9 @@ function PreorderPageContent() {
     return sum + (item?.price || 0) * qty;
   }, 0);
 
-  const cartItemCount = Object.values(cart).reduce((a, b) => a + b, 0);
+  const unavailableIds = Object.keys(cart).filter(id => !products.some(item => item.id === id));
+  const cartItemCount = loadingProducts || unavailableIds.length ? 0 :
+    Object.values(cart).reduce((a, b) => a + b, 0);
 
   const cartCategoryCounts = Object.entries(cart).reduce((acc, [id, qty]) => {
     const item = products.find(p => p.id === id);
@@ -493,7 +472,7 @@ function PreorderPageContent() {
   }, {} as Record<string, number>);
 
   const preorderSubtotal = cartTotal;
-  const preorderMinimumMet = preorderSubtotal === 0 || preorderSubtotal >= PREORDER_MINIMUM;
+  const preorderMinimumMet = preorderSubtotal >= PREORDER_MINIMUM;
   const preorderRulesMet = preorderMinimumMet;
   const preorderRemaining = Math.max(0, PREORDER_MINIMUM - preorderSubtotal);
   const preorderProgress = Math.min(100, Math.round((preorderSubtotal / PREORDER_MINIMUM) * 100));
@@ -508,7 +487,8 @@ function PreorderPageContent() {
     setCart(prev => {
       const next = Math.max(0, Math.min(99, (prev[id] || 0) + delta));
       if (next === 0) {
-        const { [id]: removed, ...rest } = prev;
+        const rest = { ...prev };
+        delete rest[id];
         return rest;
       }
       return { ...prev, [id]: next };
@@ -699,9 +679,9 @@ function PreorderPageContent() {
             <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <Check className="w-10 h-10 text-emerald-600" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">{paymentUrl ? 'Preorder Reserved' : 'Complete Your Preorder Payment'}</h1>
+            <h1 className="text-2xl font-bold text-gray-900">{paymentUrl ? 'Payment pending' : 'Check your request status'}</h1>
             <p className="text-gray-600 mt-2">
-              {paymentUrl ? 'Complete secure payment to confirm your market pickup.' : 'Complete secure Square payment to confirm your preorder.'}
+              {paymentUrl ? 'Complete secure payment to confirm your market pickup.' : 'We have not confirmed a paid reservation. Please check your status before traveling.'}
             </p>
           </div>
 
@@ -735,7 +715,7 @@ function PreorderPageContent() {
                   <strong>What's next?</strong><br />
                   {paymentUrl
                     ? 'Use the secure Square checkout link below. Your preorder is not confirmed until payment is completed.'
-                    : "Arrive at the market and look for the Taste of Gratitude booth. Give us your name or waitlist number. Complete online payment to reserve your items."}
+                    : "Contact us with your reference before traveling. Serenbe pickup takes place during market hours on confirmed dates."}
                 </p>
               </div>
 
@@ -766,6 +746,7 @@ function PreorderPageContent() {
   }
 
   if (step === "market") {
+    const missingMarket = markets.length === 0 || Boolean(marketId && !markets.some(market => market.id === marketId));
     return (
       <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-white">
         <div className="max-w-md mx-auto px-4 py-8">
@@ -777,10 +758,11 @@ function PreorderPageContent() {
           
           <div className="text-center mb-8">
             <h1 className="text-2xl font-bold text-gray-900">Select Market</h1>
-            <p className="text-gray-600 mt-2">Samples are for discovery at the booth. Preorders reserve what you already know you want.</p>
+            <p className="text-gray-600 mt-2">Choose a market to check pickup options. Nothing is held while you browse.</p>
           </div>
 
-          {productReferenceUnconfirmed && <ProductReferenceNotice />}
+          {productReferenceUnconfirmed && products.length > 0 &&
+            <ProductReferenceNotice href={marketContactHref(sourceProduct, marketId)} />}
           <div className="space-y-4">
             {marketsLoading ? (
               [1, 2, 3].map(i => (
@@ -794,9 +776,10 @@ function PreorderPageContent() {
                   </div>
                 </div>
               ))
-            ) : markets.length === 0 ? (
+            ) : missingMarket ? (
               <div className="p-6 bg-gray-50 border border-gray-200 rounded-2xl text-center">
-                <p className="text-gray-600 font-medium">No markets available right now.</p>
+                <p className="text-gray-600 font-medium">Market pickup details are unavailable right now.</p>
+                <Link href={marketContactHref(sourceProduct, marketId)} className="mt-3 block font-semibold text-emerald-800 underline">Ask us about market availability</Link>
                 <Link href="/catalog" className="text-emerald-600 hover:underline text-sm mt-2 inline-block">
                   Browse our catalog instead →
                 </Link>
@@ -821,7 +804,7 @@ function PreorderPageContent() {
                     <span className="text-3xl">{market.emoji}</span>
                     <div className="flex-1">
                       <h3 className="font-semibold text-gray-900">{market.name}</h3>
-                      <p className="text-sm text-gray-500">{market.day}s, {market.displayHours}</p>
+                      <p className="text-sm text-gray-500">{market.id==='serenbe'?SERENBE_PICKUP:'Ask us for the next date and meeting point'}</p>
                     </div>
                     <ChevronRight className="w-5 h-5 text-gray-400" />
                   </div>
@@ -830,13 +813,13 @@ function PreorderPageContent() {
             )}
           </div>
 
-          <div className="mt-6">
+          {!missingMarket && products.length > 0 && <div className="mt-6">
             <RetentionForm
               intent="weekly_menu_email"
               source="preorder_market_step"
               title="Not ready to preorder?"
-              description="Get the next weekly menu email, pickup reminder, and preorder window before market day. If you are unsure which market is closest, tell us your area."
-              cta="Email me the weekly menu"
+              description="Request menu updates and tell us which pickup area works best for you."
+              cta="Request menu updates"
               collectEmail
               collectPhone={false}
               collectMessage
@@ -844,7 +827,7 @@ function PreorderPageContent() {
               metadata={{ sourceCampaign: 'weekly_menu_drop', landingMarketId: marketId || null, utmSource, utmCampaign }}
               compact
             />
-          </div>
+          </div>}
         </div>
       </div>
     );
@@ -865,7 +848,7 @@ function PreorderPageContent() {
             
             <div className="flex-1 min-w-0">
               <h1 className="font-semibold text-gray-900 truncate">{selectedMarket?.name}</h1>
-              <p className="text-xs text-gray-500">{selectedMarket?.day}s, {selectedMarket?.displayHours}</p>
+              <p className="text-xs text-gray-500">{selectedMarket?.id==='serenbe'?'Pickup during market hours':'Confirm pickup details before traveling'}</p>
             </div>
             
             {cartItemCount > 0 && (
@@ -882,7 +865,7 @@ function PreorderPageContent() {
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-full text-sm font-medium hover:bg-emerald-700 transition-colors"
               >
                 <ShoppingCart className="w-4 h-4" />
-                {cartItemCount} · ${cartTotal.toFixed(0)}
+                {cartItemCount} · ${cartTotal.toFixed(2)}
               </button>
             )}
           </div>
@@ -890,23 +873,34 @@ function PreorderPageContent() {
 
         {/* Products */}
         <div className="py-4">
-          {productReferenceUnconfirmed && <ProductReferenceNotice />}
-          {selectedMarket && (
+          {productReferenceUnconfirmed && products.length > 0 &&
+            <ProductReferenceNotice href={marketContactHref(sourceProduct, selectedMarket?.id)} />}
+          {!loadingProducts && products.length > 0 && unavailableIds.length > 0 && (
+            <div role="status" className="mx-4 mb-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
+              <p>Some saved items are unavailable. Remove them and review your cart before continuing.</p>
+              <button type="button" className="mt-2 font-semibold underline" onClick={() => setCart(current => {
+                const next = { ...current };
+                unavailableIds.forEach(id => { delete next[id]; });
+                return next;
+              })}>Remove unavailable items</button>
+            </div>
+          )}
+          {selectedMarket && !loadingProducts && products.length > 0 && (
             <div className="mx-4 mb-4 rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
-                {marketId ? 'Market preselected from your link' : 'Selected pickup market'}
+                {marketId === selectedMarket.id ? 'Market preselected from your link' : 'Selected pickup market'}
               </p>
               <h2 className="mt-1 font-semibold text-gray-900">Reserve your batch for {selectedMarket.name}</h2>
               <p className="mt-1 text-sm leading-6 text-gray-600">
-                ${PREORDER_MINIMUM} reservation minimum • secure Square payment • {selectedMarket.day}s, {selectedMarket.displayHours}
+                ${PREORDER_MINIMUM} reservation minimum • secure Square payment
               </p>
               <p className="mt-1 text-sm font-medium text-emerald-700">
-                Next available pickup: {nextPreorderPickup(selectedMarket)?.toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'short', day: 'numeric' }) || 'Please check the market schedule'}
+                {selectedMarket.id==='serenbe'?SERENBE_PICKUP:'Confirm the pickup date and location with us before traveling.'}
               </p>
               {cartItemCount > 0 && (
                 <div className="mt-3">
                   <div className="mb-1 flex justify-between text-xs font-medium text-gray-600">
-                    <span>${preorderSubtotal.toFixed(2)} reserved</span>
+                    <span>${preorderSubtotal.toFixed(2)} in your cart</span>
                     <span>{preorderMinimumMet ? 'Minimum met' : `$${preorderRemaining.toFixed(2)} to go`}</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-gray-100">
@@ -926,19 +920,7 @@ function PreorderPageContent() {
               <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
               <p className="text-gray-600">No products are available to reserve online right now.</p>
               <Link href={marketContactHref(sourceProduct, selectedMarket?.id)} className="mt-3 inline-block font-semibold text-emerald-800 underline">Ask us about market availability</Link>
-              <div className="mt-6 text-left max-w-md mx-auto">
-                <RetentionForm
-                  intent="weekly_menu_email"
-                  source="preorder_empty_products"
-                  title="Want the menu when it drops?"
-                  description="Leave your email and we’ll send the next weekly menu and pickup reminder."
-                  cta="Notify me"
-                  collectEmail
-                  collectPhone={false}
-                  metadata={{ sourceCampaign: 'weekly_menu_drop', marketId: selectedMarket?.id || null, utmSource, utmCampaign }}
-                  compact
-                />
-              </div>
+              <Link className="mt-4 block text-emerald-800 underline" href="/weekly-menu">See the weekly menu</Link>
             </div>
           ) : (
             <>
@@ -1073,7 +1055,7 @@ function PreorderPageContent() {
               <span className="text-3xl">{selectedMarket?.emoji}</span>
               <div>
                 <h3 className="font-semibold text-gray-900">{selectedMarket?.name}</h3>
-                <p className="text-sm text-gray-600">{selectedMarket?.day}s, {selectedMarket?.displayHours}</p>
+                <p className="text-sm text-gray-600">{selectedMarket?.id==='serenbe'?'Pickup during market hours':'Confirm pickup details before traveling'}</p>
               </div>
             </div>
           </CardContent>
@@ -1184,7 +1166,7 @@ function PreorderPageContent() {
                 <div className="text-sm text-amber-800">
                   <p className="font-semibold mb-1">Pickup Details</p>
                   <p>{selectedMarket?.name}</p>
-                  <p className="text-amber-700/80">{selectedMarket?.fullAddress || selectedMarket?.address}</p>
+                  <p className="text-amber-700/80">Ask us for the confirmed meeting point.</p>
                   <p className="mt-2 font-medium text-emerald-700">
                     Your waitlist number is generated after you submit.
                   </p>

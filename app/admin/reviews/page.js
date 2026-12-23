@@ -49,6 +49,9 @@ function formatDate(value) {
 export default function AdminReviewsPage() {
   const [statusFilter, setStatusFilter] = useState('pending');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page,setPage]=useState(1);
+  const [pages,setPages]=useState(1);
+  const [issue,setIssue]=useState('');
   const [reviews, setReviews] = useState([]);
   const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, rejected: 0, avgRating: 0 });
   const [loading, setLoading] = useState(true);
@@ -57,7 +60,7 @@ export default function AdminReviewsPage() {
   const fetchReviews = async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: '100', page: '1' });
+      const params = new URLSearchParams({ limit: '100', page: String(page) });
       if (statusFilter !== 'all') {
         params.set('status', statusFilter);
       }
@@ -65,15 +68,19 @@ export default function AdminReviewsPage() {
       const response = await adminFetch(`/api/admin/reviews?${params.toString()}`);
       const data = await response.json().catch(() => ({}));
 
+      if([401,403].includes(response.status)){
+        setReviews([]);setStats({total:'—',approved:'—',rejected:'—',pending:'—',avgRating:0});setIssue('Sign in with review access.');return;
+      }
       if (!response.ok) {
         throw new Error(data.error || 'Failed to fetch reviews');
       }
 
-      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+      if(!data.success||!Array.isArray(data.reviews)||!data.pagination)throw new Error('Invalid review response');
+      setPages(Math.max(1,data.pagination.pages));setIssue('');setReviews(data.reviews);
       setStats(data.stats || { total: 0, pending: 0, approved: 0, rejected: 0, avgRating: 0 });
     } catch (error) {
       logger.error('AdminReviews', 'Failed to fetch review queue', error);
-      toast.error('Could not load reviews right now');
+      setIssue('Reviews unavailable. Previous results may be out of date.');
     } finally {
       if (!silent) setLoading(false);
     }
@@ -81,7 +88,7 @@ export default function AdminReviewsPage() {
 
   useEffect(() => {
     fetchReviews();
-  }, [statusFilter]);
+  }, [statusFilter,page]);
 
   const filteredReviews = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -113,21 +120,21 @@ export default function AdminReviewsPage() {
 
     setActioningId(reviewId);
     try {
-      const response = await adminFetch(`/api/admin/reviews/${reviewId}`, {
+      const response = await adminFetch('/api/admin/reviews', {
         method: 'PATCH',
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action,reviewIds:[reviewId] }),
       });
       const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to update review');
+      if (!response.ok||data.modifiedCount!==1) {
+        throw new Error(data.error || 'Review unchanged. Refresh to check the current state.');
       }
 
       const successCopy = {
-        approve: 'Review approved and now visible on the site.',
+        approve: 'Review marked approved.',
         reject: 'Review rejected.',
         hide: 'Review hidden from public view.',
-        unhide: 'Review restored to public visibility.',
+        unhide: 'Hidden flag removed.',
       };
 
       toast.success(successCopy[action] || 'Review updated');
@@ -216,7 +223,7 @@ export default function AdminReviewsPage() {
                 key={value}
                 type="button"
                 variant={statusFilter === value ? 'default' : 'outline'}
-                onClick={() => setStatusFilter(value)}
+                onClick={() => {setPage(1);setStatusFilter(value)}}
                 className="capitalize"
               >
                 {value}
@@ -231,6 +238,12 @@ export default function AdminReviewsPage() {
         </CardContent>
       </Card>
 
+      {issue&&<p role="alert">{issue}</p>}
+      <div className="flex items-center gap-3">
+        <Button disabled={loading||page===1} onClick={()=>setPage(page-1)}>Previous</Button>
+        Page {page} of {pages}
+        <Button disabled={loading||page>=pages} onClick={()=>setPage(page+1)}>Next</Button>
+      </div>
       {loading ? (
         <Card>
           <CardContent className="py-16 text-center text-muted-foreground">
@@ -238,7 +251,7 @@ export default function AdminReviewsPage() {
             Loading reviews...
           </CardContent>
         </Card>
-      ) : filteredReviews.length === 0 ? (
+      ) : issue&&!reviews.length ? null : filteredReviews.length === 0 ? (
         <Card>
           <CardContent className="py-14 text-center">
             <MessageSquare className="h-10 w-10 mx-auto text-muted-foreground/50 mb-3" />

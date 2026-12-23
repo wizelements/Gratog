@@ -92,6 +92,13 @@ describe('Custom-site customer message handoff: durable, no fake SMS', () => {
     expect(fakes.notify).not.toHaveBeenCalled();
   });
 
+  it('rejects a changed note under an already saved identity', async () => {
+    fakes.findOne.mockResolvedValueOnce({ customerMessages: [{ messageId, message: 'First saved message' }] });
+    expect((await POST(req(valid))).status).toBe(409);
+    expect(fakes.updateOne).not.toHaveBeenCalled();
+    expect(fakes.notify).not.toHaveBeenCalled();
+  });
+
   it('rejects unbounded message history and rate-limited clients', async () => {
     fakes.findOne.mockResolvedValueOnce({
       customer: { name: 'Test Customer' },

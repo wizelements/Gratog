@@ -18,54 +18,31 @@ export default function ProductsPage() {
   const [products, setProducts] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [issue,setIssue]=useState('');
+  const [page,setPage]=useState(1);
+  const [paging,setPaging]=useState(null);
+  const [revision,refresh]=useState(0);
+  useEffect(()=>{
+    let stale=false;
+    setLoading(true);
+    const timer=setTimeout(async()=>{
+      try {
+        const params=new URLSearchParams({page:String(page),search:searchQuery.trim()});
+        const response=await adminFetch('/api/admin/products?'+params,{cache:'no-store'});
+        const data=await response.json();
+        if(stale)return;
+        if([401,403].includes(response.status)){
+          setProducts([]);setPaging(null);setIssue('Sign in with catalog access.');return;
+        }
+        if(!response.ok||!data?.success||!Array.isArray(data.products)||!data.pagination)throw new Error();
+        setIssue('');setProducts(data.products);setPaging(data.pagination);
+      }catch{if(!stale)setIssue('Catalog unavailable. Previous results may be out of date.');}
+      finally{if(!stale)setLoading(false);}
+    },200);
+    return ()=>{stale=true;clearTimeout(timer);};
+  },[page,revision,searchQuery]);
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
-    try {
-      const response = await adminFetch('/api/admin/products');
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const data = await response.json();
-      setProducts(data.products || []);
-    } catch (error) {
-      logger.error('Admin', 'Failed to fetch products', error);
-      toast.error('Failed to load products');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSyncFromSquare = async () => {
-    setSyncing(true);
-    try {
-      const response = await adminFetch('/api/admin/products/sync', {
-        method: 'POST'
-      });
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const data = await response.json();
-      
-      if (data.success) {
-        toast.success(`Synced ${data.synced} products from Square`);
-        fetchProducts();
-      } else {
-        toast.error(data.error || 'Sync failed');
-      }
-    } catch (error) {
-      logger.error('Admin', 'Sync error', error);
-      toast.error('Failed to sync from Square');
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const filteredProducts = products.filter(product =>
-    (product.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (product.subtitle || '').toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
+  const filteredProducts=products;
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -73,28 +50,18 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-3xl font-bold">Products</h1>
           <p className="text-muted-foreground mt-1">
-            Manage your product catalog - {products.length} products
+            {paging?paging.total+' catalog matches':'Product catalog'}
           </p>
         </div>
-        <Button
-          onClick={handleSyncFromSquare}
-          disabled={syncing}
-          variant="outline"
-        >
-          {syncing ? (
-            <>
-              <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-              Syncing...
-            </>
-          ) : (
-            <>
-              <RefreshCw className="mr-2 h-4 w-4" />
-              Sync from Square
-            </>
-          )}
-        </Button>
+        <Button onClick={()=>refresh(v=>v+1)} disabled={loading} variant="outline">Refresh</Button>
       </div>
-
+      <p>Bulk sync is unavailable. Review changes on the individual product before syncing.</p>
+      {issue&&<p role="alert">{issue}</p>}
+      {paging&&<div className="flex items-center gap-3">
+        <Button disabled={loading||page<=1} onClick={()=>setPage(page-1)}>Previous</Button>
+        Page {paging.page} of {Math.max(1,paging.pages)}
+        <Button disabled={loading||page>=paging.pages} onClick={()=>setPage(page+1)}>Next</Button>
+      </div>}
       {/* Search */}
       <div className="flex items-center gap-4">
         <div className="relative flex-1">
@@ -102,7 +69,7 @@ export default function ProductsPage() {
           <Input
             placeholder="Search products..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {setPage(1);setSearchQuery(e.target.value)}}
             className="pl-10"
             aria-label="Search products"
           />
@@ -165,7 +132,7 @@ export default function ProductsPage() {
         </div>
       )}
 
-      {filteredProducts.length === 0 && !loading && (
+      {filteredProducts.length === 0 && !loading && !issue && (
         <Card>
           <CardContent className="text-center py-12">
             <p className="text-muted-foreground">
