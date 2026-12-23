@@ -29,15 +29,20 @@ const MARKET=pricedFlavors.filter(item=>marketInquiryOnly(item.slug));
 type Method='pickup'|'delivery'|'shipping';
 const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-stone-950';
 
-function ReceiptStatus({id,email}:{id:string;email:string}){
+function ReceiptStatus({id,email,confirmed=false}:{id:string;email:string;confirmed?:boolean}){
+  const [canReply,setCanReply]=useState(confirmed);
+  const revision=useRef(0);
   const [message,setMessage]=useState('');
   const [checking,setChecking]=useState(false);
   async function refresh(){
+    const started=revision.current;
     setChecking(true);
     try{
       const response=await fetch('/api/order-requests/message',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'review',requestId:id,email})});
       const data=await response.json();
+      if(revision.current!==started)return;
+      setCanReply(Boolean(response.ok&&data.success&&data.status!=='declined'));
       if(response.status===429){setMessage('Please wait a minute before checking again.');return;}
       if(response.status===404){setMessage('Check your private receipt code and the email you used.');return;}
       if(!response.ok||!data.success)throw new Error();
@@ -50,11 +55,15 @@ function ReceiptStatus({id,email}:{id:string;email:string}){
       setMessage((labels[data.status]||'Your request is under review.')+
         (q?' Items '+dollars(q.merchandiseCents)+', tax '+dollars(q.taxCents)+', fees '+dollars(q.feeCents)+', total '+dollars(q.totalCents)+'.':'')+
         (data.updatedAt?' Updated '+new Date(data.updatedAt).toLocaleString()+'.':'')+' No charge or hold.');
-    }catch{setMessage('Unable to check this receipt. Try again shortly.');}
+    }catch{if(revision.current===started)setMessage('Unable to check this receipt. Try again shortly.');}
     finally{setChecking(false);}
   }
   return <div><button type="button" className="min-h-11 font-semibold underline" disabled={checking} onClick={refresh}>Check status and quote</button>
-    <p role="status">{message}</p></div>;
+    <p role="status">{message}</p>
+    {canReply&&<OrderRequestMessage requestId={id} email={email} onSaved={()=>{
+      revision.current+=1;
+      setMessage('Note received. Check again for the latest status.');
+    }}/>}</div>;
 }
 
 function ReopenReceipt(){
@@ -214,14 +223,13 @@ function Form() {
         <li key={item.slug}>{item.quantity} × {item.name}{item.size && item.size!=='Regular'?' · '+item.size:''} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
       <p>Items subtotal: ${(result.merchandiseTotalCents/100).toFixed(2)} before tax or fees.</p>
       <Link href="/weekly-menu" className="block font-semibold underline">Check the current menu for another request</Link>
-      <ReceiptStatus id={result.requestId} email={email}/>
+      <ReceiptStatus confirmed id={result.requestId} email={email}/>
       <details className="rounded-lg bg-emerald-50 px-4">
         <summary className="cursor-pointer py-3 font-semibold">Save your private receipt code</summary>
         <p className="text-sm">Keep this code private. To return later, open Start an order and choose Check your quote. Enter this code and your email.</p>
         <label className="block py-3">Private receipt code<textarea readOnly rows={3} className={inputClass+' font-mono text-sm'}
           onFocus={event=>event.target.select()} value={String(result.requestId).slice(-64)}/></label>
       </details>
-      <OrderRequestMessage requestId={result.requestId} email={email} />
       <button type="button" onClick={()=>navigator.clipboard?.writeText(reference)}
         className="text-sm font-semibold text-emerald-800 underline">Copy order reference</button>
     </section>;

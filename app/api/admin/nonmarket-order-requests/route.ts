@@ -26,8 +26,17 @@ export const GET=withAdminMiddleware(async(request)=>{
       const page=Number(params.get('page'));
       const ref=(params.get('ref')||'').toLowerCase().trim();
       if(!Number.isSafeInteger(page)||page<1||page>10000||(ref&&!/^[a-f0-9]{12}$/.test(ref)))return fail('INVALID_FILTER',400);
-      const found=await db.execute({sql:'SELECT payload FROM tog_order_requests WHERE (? = 0 OR substr(id,-12)=?) ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?',args:[ref?1:0,ref,(page-1)*50]});
-      return NextResponse.json({success:true,more:found.rows.length>50,requests:found.rows.slice(0,50).map((r:any)=>JSON.parse(r.payload))},{headers});
+      const view=params.get('view')||'all';
+      const states=['awaiting_merchant_review','awaiting_customer_changes','availability_checked','quoted','declined'];
+      if(!['all','mine','unassigned',...states].includes(view))return fail('INVALID_FILTER',400);
+      const found=await db.execute({sql:`SELECT payload FROM tog_order_requests
+        WHERE (? = 0 OR substr(id,-12)=?) AND (
+          ?='all' OR json_extract(payload,'$.status')=? OR
+          (?='mine' AND json_extract(payload,'$.assignedTo')=? AND json_extract(payload,'$.status')!='declined') OR
+          (?='unassigned' AND json_extract(payload,'$.assignedTo') IS NULL AND json_extract(payload,'$.status')!='declined'))
+        ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`,
+        args:[ref?1:0,ref,view,view,view,request.admin.id,view,(page-1)*50]});
+      return NextResponse.json({success:true,reviewer:request.admin.id,more:found.rows.length>50,requests:found.rows.slice(0,50).map((r:any)=>JSON.parse(r.payload))},{headers});
     }
     const at=request.nextUrl.searchParams.get('beforeAt');
     const id=request.nextUrl.searchParams.get('beforeId');

@@ -30,28 +30,31 @@ export default function MerchantOrderRequestsPage(){
   const [error,setError]=useState('');
 
   const [page,setPage]=useState(1);
+  const [view,setView]=useState('all');
+  const [reviewer,setReviewer]=useState('');
   const [more,setMore]=useState(false);
   const [reference,setReference]=useState('');
   const [search,setSearch]=useState('');
   const reload=useCallback(async()=>{
     setLoading(true);setError('');
     try{
-      const response=await adminFetch('/api/admin/nonmarket-order-requests?page='+page+'&ref='+encodeURIComponent(reference),{
+      const response=await adminFetch('/api/admin/nonmarket-order-requests?page='+page+'&view='+encodeURIComponent(view)+'&ref='+encodeURIComponent(reference),{
         credentials:'same-origin',cache:'no-store',
       });
       const data=await response.json().catch(()=>({}));
       if([401,403].includes(response.status)){setRows([]);throw new Error('Sign in with order-view permissions to access this inbox.');}
       if(!response.ok||!data.success||!Array.isArray(data.requests))throw new Error('Inbox unavailable. Previous results may be out of date.');
+      setReviewer(data.reviewer||'');
       setMore(!!data.more);
       setRows(data.requests||[]);
     }catch(e){setError(e instanceof Error?e.message:'Order queue unavailable.');}
     finally{setLoading(false);}
-  },[page,reference]);
+  },[page,reference,view]);
   useEffect(()=>{void reload();},[reload]);
 
   async function review(event:FormEvent<HTMLFormElement>,row:RequestRow){
     event.preventDefault();
-    if(busy)return;
+    if(busy||loading)return;
     const requestId=row._id;
     const fields=new FormData(event.currentTarget);
     const action=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
@@ -87,21 +90,32 @@ export default function MerchantOrderRequestsPage(){
         Follow up through your Square Messages inbox after a customer-initiated conversation
         or through an authorized business email channel.
       </p>
-      <button type="button" onClick={()=>void reload()} className="mt-4 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white">Refresh requests</button>
+      <button type="button" disabled={loading||!!busy} onClick={()=>void reload()} className="mt-4 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white">Refresh requests</button>
       <form className="mt-5 flex flex-wrap items-center gap-3" onSubmit={event=>{event.preventDefault();setPage(1);setReference(search.trim());}}>
+        <label>Queue <select className="min-h-11 max-w-full rounded-lg border p-2" disabled={loading||!!busy}
+          value={view} onChange={e=>{setView(e.target.value);setPage(1);}}>
+          <option value="all">All requests</option>
+          <option value="unassigned">Unassigned</option>
+          <option value="mine">My open requests</option>
+          <option value="awaiting_merchant_review">New requests and replies</option>
+          <option value="awaiting_customer_changes">Waiting for customer</option>
+          <option value="availability_checked">Ready to quote</option>
+          <option value="quoted">Quote published</option>
+          <option value="declined">Declined</option>
+        </select></label>
         <label>Receipt reference <input type="search" className="rounded-lg border p-2" value={search} onChange={e=>setSearch(e.target.value)} pattern="[A-Fa-f0-9]{12}" maxLength={12}/></label>
-        <button disabled={loading} className="min-h-11 underline">Find request</button>
-        <button type="button" disabled={loading} onClick={()=>{setPage(1);setReference('');setSearch('');}}>Show all</button>
+        <button disabled={loading||!!busy} className="min-h-11 underline">Find request</button>
+        <button type="button" disabled={loading||!!busy} onClick={()=>{setPage(1);setReference('');setSearch('');setView('all');}}>Show all</button>
       </form>
       <div className="flex items-center gap-4">
-        <button className="min-h-11 disabled:opacity-50" disabled={loading||page===1} onClick={()=>setPage(page-1)}>Previous</button>
+        <button className="min-h-11 disabled:opacity-50" disabled={loading||!!busy||page===1} onClick={()=>setPage(page-1)}>Previous</button>
         Page {page}
-        <button className="min-h-11 disabled:opacity-50" disabled={loading||!more} onClick={()=>setPage(page+1)}>Next</button>
+        <button className="min-h-11 disabled:opacity-50" disabled={loading||!!busy||!more} onClick={()=>setPage(page+1)}>Next</button>
       </div>
     </header>
     {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">{error}</p>}
     {loading?<p role="status" className="text-sm">Loading secure customer requests…</p>:
-      !rows.length?error?null:<p className="rounded-xl border border-stone-200 bg-white p-6 text-sm">No active requests found.</p>:
+      !rows.length?error?null:<p className="rounded-xl border border-stone-200 bg-white p-6 text-sm">No requests match this view.</p>:
       <section className="space-y-4" aria-label="Unpaid customer requests">
         {rows.map(row=><article key={row._id} className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -167,7 +181,7 @@ export default function MerchantOrderRequestsPage(){
               <label>Fees ($) <input name="fee" type="number" min="0" step="0.01" className="w-28 rounded border p-2"/></label>
             </fieldset>}
             <div className="flex flex-wrap gap-2">
-              {actions.filter(([value])=>value==='claim'||(row.assignedTo&&(value!=='quote'||row.status==='availability_checked'))).map(([value,label])=>
+              {actions.filter(([value])=>value==='claim'?row.assignedTo!==reviewer:(row.assignedTo===reviewer&&(value!=='quote'||row.status==='availability_checked'))).map(([value,label])=>
                 <button type="submit" key={value} value={value} disabled={!!busy||loading} className="min-h-11 rounded-lg border px-3 font-semibold disabled:opacity-50">{label}</button>)}
             </div>
           </form>}

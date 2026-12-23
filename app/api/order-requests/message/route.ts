@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       if(!result.rows.length)return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
       const row=JSON.parse(String(result.rows[0].payload));
       return NextResponse.json({success:true,status:row.status,quote:row.status==='quoted'?row.finalQuote:null,
-        updatedAt:row.lastMerchantActionAt||null},{headers:HEADERS});
+        updatedAt:[row.lastMerchantActionAt,row.lastCustomerMessageAt].filter(Boolean).sort().pop()||null},{headers:HEADERS});
     }catch{return fail('REVIEW_UNAVAILABLE','Please try again later.',503);}
   }
   if (!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId) ||
@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
     await ensureRequests(db);
     const result = await appendCustomerMessage(db, {requestId, email, messageId, message});
     if (result === 'missing') return fail('REQUEST_NOT_FOUND', 'The request and email could not be matched.', 404);
+    if (result === 'closed') return fail('REQUEST_CLOSED','This request was declined. Start a new request to ask again.',409);
     if (result === 'limit') return fail('MESSAGE_LIMIT_REACHED','Use our contact page for additional messages.',409);
     if (result === 'conflict') return fail('MESSAGE_CONFLICT','Your note has changed. Please start a new message.',409);
     if (result === 'duplicate') return NextResponse.json({ success:true, status:'saved', messageId,

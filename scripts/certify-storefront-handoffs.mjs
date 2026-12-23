@@ -281,6 +281,15 @@ try {
     await expect(page.getByText(/Your request is under review/)).toBeVisible();
     assert(!page.url().includes(saved.requestId.slice(-64)));
     assert(!page.url().includes(email));
+    await page.getByLabel('Your message',{exact:true}).fill('Please confirm the delivery time.');
+    const reply=await submit(page,page.getByRole('button',{name:'Send my note'}),'/api/order-requests/message');
+    await expect(page.getByText(/Your note is in our inbox/)).toBeVisible();
+    const after=JSON.parse((await db.execute({sql:'SELECT payload FROM tog_order_requests WHERE id=?',args:[saved.requestId]})).rows[0].payload);
+    assert.equal(after.customerMessages.length,1);
+    assert.equal(after.customerMessages[0].messageId,reply.messageId);
+    assert.equal(after.status,'awaiting_merchant_review');
+    assert.equal(after.finalQuote,null);
+    console.log('PASS reopened receipt and verified note on original request',width);
     console.log('QA viewport',width,'testing 64 oz inquiry at Serenbe');
     await go(page,'/order-request?product=kissed-by-gods&market=serenbe&size=64oz&price=47.96');
     const ask=page.getByRole('link',{name:'Ask us about availability'});

@@ -158,9 +158,30 @@ it('checks the current session, reads both inboxes, rejects missing CSRF and res
   const receipt=await (await buyer({action:'review'})).json();
   expect(receipt).toMatchObject({status:'quoted',quote:{totalCents:1899},updatedAt:verified.lastMerchantActionAt});
   expect(receipt).not.toHaveProperty('reviewHistory');
-  expect((await review('decline',5)).status).toBe(200);
-  expect(await (await buyer({action:'review'})).json()).toMatchObject({status:'declined',quote:null});
+  const queue=(view:string,session=both)=>list(request(orders+'?page=1&view='+view+'&ref='+id.slice(-12),session));
+  expect((await queue('invalid')).status).toBe(400);
+  expect((await (await queue('mine')).json()).requests).toHaveLength(1);
+  expect((await (await queue('quoted')).json()).requests).toHaveLength(1);
+  const fresh={messageId:randomUUID(),message:'Can I change the time?'};
+  expect((await buyer(fresh)).status).toBe(201);
+  expect(await (await buyer({action:'review'})).json()).toMatchObject({status:'awaiting_merchant_review',quote:null});
+  expect((await (await queue('quoted')).json()).requests).toHaveLength(0);
+  const next=(await (await queue('awaiting_merchant_review',both2)).json()).requests[0];
+  expect(next.reviewHistory[3].quote.totalCents).toBe(1899);
+  expect(next.customerMessages).toHaveLength(2);
+  expect(next.reviewVersion).toBe(6);
+  expect((await review('decline',5)).status).toBe(409);
   expect((await review('quote',6)).status).toBe(409);
+  expect((await review('decline',6)).status).toBe(200);
+  expect((await (await queue('mine')).json()).requests).toHaveLength(0);
+  expect(await (await buyer({action:'review'})).json()).toMatchObject({status:'declined',quote:null});
+  expect((await review('quote',7)).status).toBe(409);
+  const afterClose=(body:Record<string,unknown>)=>guest(new NextRequest('https://example.invalid/api/order-requests/message',{
+    method:'POST',headers:{'content-type':'application/json','x-real-ip':'198.51.100.52'},
+    body:JSON.stringify({requestId:id,email:'guest@example.invalid',...body})
+  }));
+  expect(await (await afterClose(fresh)).json()).toMatchObject({duplicate:true});
+  expect(await (await afterClose({...fresh,messageId:randomUUID()})).json()).toMatchObject({code:'REQUEST_CLOSED'});
   // Use this same authenticated session to publish and withdraw a dated week.
   await state.db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, name TEXT, slug TEXT, active INTEGER)');
   await state.db.executeMultiple(await readFile(new URL('../../db/migrations/0031_weekly_menu_model.sql',import.meta.url),'utf8'));
