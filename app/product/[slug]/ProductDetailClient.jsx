@@ -223,7 +223,7 @@ export default function ProductDetailClient({ product, slug }) {
             '@type': 'Brand',
             name: 'Taste of Gratitude'
           },
-          offers: {
+          offers: product.inquiryOnly || isArchived ? undefined : {
             '@type': 'Offer',
             url: `${BASE_URL}/product/${slug}`,
             price: displayPrice,
@@ -402,14 +402,15 @@ export default function ProductDetailClient({ product, slug }) {
               ) : (
                 <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                   <div>
-                    <p className="font-semibold text-amber-950">{isBlueLotus ? 'Blue Lotus 16 oz — next batch requests' : 'Check market pickup availability'}</p>
+                    <p className="font-semibold text-amber-950">{isBlueLotus ? 'Blue Lotus 16 oz — next batch requests' : needsOrderRequest ? 'Request this item in Georgia' : 'Check market pickup availability'}</p>
                     <p className="mt-2 text-sm leading-6 text-amber-900">
                       {isBlueLotus
                          ? 'The current inventory record does not confirm available jars. Request a 16 oz jar at $36; we will confirm production and Georgia fulfillment before collecting payment.'
+                         : needsOrderRequest ? 'Send a request at no charge. We’ll confirm availability, timing and the full price before payment.'
                          : 'This item isn’t available through the regular cart. Browse the weekly menu or ask at our booth about availability.'}
                     </p>
                   </div>
-                  <RetentionForm
+                  {!product.inquiryOnly && <RetentionForm
                     intent="weekly_menu_email"
                     source={`product_${product.slug || product.id}`}
                     title="Get the next weekly menu"
@@ -424,7 +425,7 @@ export default function ProductDetailClient({ product, slug }) {
                       sourceCampaign: 'weekly_menu_drop',
                     }}
                     compact
-                  />
+                  />}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Button asChild className="h-11 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
                       <Link

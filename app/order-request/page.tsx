@@ -5,21 +5,26 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
 import { marketInquiryOnly, readRequestLink, requestOption, requestProductKey } from '@/lib/commerce/request-options';
+import { approvedUnitPriceCents } from '@/lib/merchant-pricing';
 import { initialRequestFulfillment, sizeInquiryHref } from '@/lib/request-handoff.mjs';
 
 const FLAVORS = [
-  {slug:'calm-waters',name:'Calm Waters',price:11.99},
-  {slug:'supplemint',name:'SuppleMint',price:11.99},
-  {slug:'gracious-roots',name:'Gracious Roots',price:11.99},
-  {slug:'kissed-by-gods',name:'Kissed by Gods',price:11.99},
-  {slug:'melon-rita',name:'Melon Rita',price:11.99},
-  {slug:'passion-guava-pineapple',name:'Passion Guava Pineapple Lemonade',price:11.99},
-  {slug:'apg',name:'Always Pursue Gratitude',price:12.99},
-  {slug:'herbal-vibe',name:'Herbal Vibe',price:15.99},
-  {slug:'soursop-chai-gel',name:'Soursop Chai Gel (16 oz)',price:36},
+  {slug:'calm-waters',name:'Calm Waters'},
+  {slug:'supplemint',name:'SuppleMint'},
+  {slug:'gracious-roots',name:'Gracious Roots'},
+  {slug:'kissed-by-gods',name:'Kissed by Gods'},
+  {slug:'melon-rita',name:'Melon Rita'},
+  {slug:'passion-guava-pineapple',name:'Passion Guava Pineapple Lemonade'},
+  {slug:'apg',name:'Always Pursue Gratitude'},
+  {slug:'herbal-vibe',name:'Herbal Vibe'},
+  {slug:'soursop-chai-gel',name:'Soursop Chai Gel (16 oz)'},
 ] as const;
-const MENU=FLAVORS.filter(item=>!marketInquiryOnly(item.slug));
-const MARKET=FLAVORS.filter(item=>marketInquiryOnly(item.slug));
+const pricedFlavors=FLAVORS.flatMap(item=>{
+  const cents=approvedUnitPriceCents(item);
+  return cents && Number.isSafeInteger(cents) && cents>0 ? [{...item,price:cents/100}] : [];
+});
+const MENU=pricedFlavors.filter(item=>!marketInquiryOnly(item.slug));
+const MARKET=pricedFlavors.filter(item=>marketInquiryOnly(item.slug));
 type Method='pickup'|'delivery'|'shipping';
 const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-stone-950';
 
@@ -288,13 +293,13 @@ function Form() {
             </div>}
       </fieldset>
       <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        <input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
+        <input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 scroll-my-40"/>
         <span><strong>I understand my order isn’t confirmed yet.</strong>
         {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
       </label>
       {error&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{error}{' '}<Link className="underline" href="/contact#send-message">Contact us</Link></p>}
       <button type="submit" disabled={!ready}
-        className="min-h-14 w-full rounded-xl bg-emerald-800 px-6 py-3 text-base font-bold text-white disabled:opacity-50">
+        className="min-h-14 w-full scroll-my-40 rounded-xl bg-emerald-800 px-6 py-3 text-base font-bold text-white disabled:opacity-50">
         {busy?'Saving your request…':'Send my order details — no charge'}
       </button>
     </form>

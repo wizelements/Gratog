@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { ensureRequests } from '../lib/commerce/turso-requests.mjs';
 import { saveWeeklyMenu, changeWeeklyPublication } from '../lib/menus/turso-maintenance.mjs';
 
 const origin='http://127.0.0.1:3333';
@@ -62,6 +63,7 @@ async function submit(page,button,path) {
 try {
   await db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, name TEXT, slug TEXT, active INTEGER)');
   await db.executeMultiple(await readFile(new URL('../db/migrations/0031_weekly_menu_model.sql',import.meta.url),'utf8'));
+  await ensureRequests(db);
   const draft=await saveWeeklyMenu(db,{title:'Disposable test week',imageUrl:'https://example.invalid/menu.png',
     linkedProducts:['kissed-by-gods'],weekStart:monday(0),weekEnd:monday(6)},products,'disposable-operator');
   let menu=draft;
@@ -72,6 +74,20 @@ try {
     page.on('pageerror', error => console.log('Browser error class',error.name));
     page.setDefaultTimeout(45000);
     const email='qa-'+randomUUID()+'@example.invalid';
+    console.log('QA viewport',width,'testing inquiry catalog and details');
+    await go(page,'/catalog?search=herbal');
+    const herb=page.getByTestId('enhanced-product-card-herbal-vibe');
+    await expect(herb).toContainText('$15.99');
+    await expect(herb.getByRole('link',{name:/Request this item/})).toHaveAttribute('href','/order-request?product=herbal-vibe');
+    await expect(herb.getByRole('button',{name:/add to cart/i})).toHaveCount(0);
+    await check(page);
+    await go(page,'/catalog?category=gels');
+    await expect(page.getByTestId('enhanced-product-card-soursop-chai-gel')).toContainText('$36.00');
+    await go(page,'/product/herbal-vibe');
+    await expect(page.getByRole('heading',{level:1})).toContainText('Herbal Vibe');
+    await expect(page.getByRole('link',{name:'Request this item — no charge'}).first()).toHaveAttribute('href','/order-request?product=herbal-vibe');
+    await check(page);
+    console.log('PASS inquiry search, gel filter and Herbal Vibe detail',width);
     console.log('QA viewport',width,'testing empty and explicitly published weeks');
     await go(page,'/weekly-menu');
     await page.getByRole('heading',{name:'The weekly menu is being confirmed'}).waitFor();
@@ -167,6 +183,21 @@ try {
     await expect(send).toBeEnabled();
     // Lose a real committed response on the phone-width path. The retry
     // must survive reload without retaining the buyer's contact details.
+    if(width===1365){
+      // Exercise the real error response from a blocked insert on disposable SQLite.
+      await db.execute("CREATE TRIGGER fail_request BEFORE INSERT ON tog_order_requests BEGIN SELECT RAISE(ABORT,'simulated write outage'); END");
+      try{
+        await position(page,send);
+        const [failed]=await Promise.all([page.waitForResponse(r=>r.url()===origin+'/api/order-requests'&&r.request().method()==='POST'),send.click()]);
+        assert.equal(failed.status(),503);
+        await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+        await expect(form.getByLabel('Email',{exact:true})).toHaveValue(email);
+        await expect(form.getByLabel('Street address',{exact:true})).toHaveValue('123 Example Street');
+        await expect(qty).toHaveValue('1');
+        assert.equal((await db.execute('SELECT count(*) n FROM tog_order_requests')).rows[0].n,0);
+        console.log('PASS failed insert returned 503, retained the draft and stored no order');
+      }finally{await db.execute('DROP TRIGGER fail_request');}
+    }
     let original;
     if(width===390){
       const endpoint=origin+'/api/order-requests';

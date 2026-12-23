@@ -123,7 +123,7 @@ export default function QuickAddButton({ product, selectedVariant, displayedOffe
     return (
       <Button asChild variant={variant} className={`relative ${className}`}>
         <Link href={approved ? requestHref : productHref}>
-          {approved ? 'Request preorder — no charge' : 'View details'}
+          {approved ? (product?.source==='request_catalog' ? 'Request this item — no charge' : 'Request preorder — no charge') : 'View details'}
         </Link>
       </Button>
     );
