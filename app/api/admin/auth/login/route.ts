@@ -17,7 +17,7 @@ const WINDOW = 15 * 60 * 1000;
 async function takeAttempt(db: any, ip: string) {
   const key = createHash('sha256').update(ip).digest('hex');
   const now = Date.now();
-  await db.execute('CREATE TABLE IF NOT EXISTS tog_admin_login_limits (ip_hash TEXT PRIMARY KEY,count INTEGER NOT NULL,expires_at INTEGER NOT NULL)');
+  if(process.env.VERCEL_ENV!=='preview'||process.env.GRATOG_SCHEMA_READY!=='1')await db.execute('CREATE TABLE IF NOT EXISTS tog_admin_login_limits (ip_hash TEXT PRIMARY KEY,count INTEGER NOT NULL,expires_at INTEGER NOT NULL)');
   await db.execute({
     sql: "INSERT INTO tog_admin_login_limits (ip_hash,count,expires_at) VALUES (?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET count=CASE WHEN expires_at<? THEN 1 ELSE count+1 END,expires_at=CASE WHEN expires_at<? THEN excluded.expires_at ELSE expires_at END",
     args: [key, now + WINDOW, now, now]

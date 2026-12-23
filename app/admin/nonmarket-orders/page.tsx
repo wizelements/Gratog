@@ -1,9 +1,11 @@
 'use client';
 
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { adminFetch } from '@/lib/admin-fetch';
-import { useCallback, useEffect, useState } from 'react';
 
 type RequestRow={
+  assignedTo?:string;reviewVersion?:number;
+  reviewHistory?:Array<{at:string;actor:string;note:string;action:string;version:number;quote?:{totalCents:number}}>;
   _id:string;createdAt:string;status:string;paymentStatus:string;
   customer:{name:string;email:string;phone?:string};
   items:Array<{slug:string;name:string;quantity:number;unitPriceCents:number}>;
@@ -16,42 +18,59 @@ type RequestRow={
   customerMessages?:Array<{messageId:string;message:string;createdAt:string;source:'website_form';squareSmsSent:false}>;
 };
 
-const statuses=[
-  {value:'contacting_customer',label:'Customer contacted'},
-  {value:'awaiting_customer_changes',label:'Needs customer changes'},
-  {value:'declined',label:'Decline request'},
-] as const;
+const actions=[
+  ['claim','Assign to me'],['note','Record note'],['availability','Confirm availability'],
+  ['correction','Request changes'],['quote','Publish quote on receipt'],['decline','Decline'],
+];
 
 export default function MerchantOrderRequestsPage(){
   const [rows,setRows]=useState<RequestRow[]>([]);
-  const [cursor,setCursor]=useState('');
   const [busy,setBusy]=useState('');
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
 
+  const [page,setPage]=useState(1);
+  const [more,setMore]=useState(false);
+  const [reference,setReference]=useState('');
+  const [search,setSearch]=useState('');
   const reload=useCallback(async()=>{
     setLoading(true);setError('');
     try{
-      const response=await adminFetch('/api/admin/nonmarket-order-requests'+cursor,{
+      const response=await adminFetch('/api/admin/nonmarket-order-requests?page='+page+'&ref='+encodeURIComponent(reference),{
         credentials:'same-origin',cache:'no-store',
       });
       const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.success)throw new Error('Sign in with order-view permissions to access this inbox.');
+      if([401,403].includes(response.status)){setRows([]);throw new Error('Sign in with order-view permissions to access this inbox.');}
+      if(!response.ok||!data.success||!Array.isArray(data.requests))throw new Error('Inbox unavailable. Previous results may be out of date.');
+      setMore(!!data.more);
       setRows(data.requests||[]);
-    }catch(e){setRows([]);setError(e instanceof Error?e.message:'Order queue unavailable.');}
+    }catch(e){setError(e instanceof Error?e.message:'Order queue unavailable.');}
     finally{setLoading(false);}
-  },[cursor]);
+  },[page,reference]);
   useEffect(()=>{void reload();},[reload]);
 
-  async function setStatus(requestId:string,status:string){
+  async function review(event:FormEvent<HTMLFormElement>,row:RequestRow){
+    event.preventDefault();
+    if(busy)return;
+    const requestId=row._id;
+    const fields=new FormData(event.currentTarget);
+    const action=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+    if(!action)return;
+    if(action==='decline'&&!confirm('Decline this request permanently?'))return;
+    const quote=action==='quote'?{
+      taxCents:Math.round(Number(fields.get('tax'))*100),
+      feeCents:Math.round(Number(fields.get('fee'))*100),
+    }:undefined;
+    if(quote&&(!fields.get('tax')||!fields.get('fee'))){setError('Enter verified tax and fees. Enter 0 for none.');return;}
     setBusy(requestId);setError('');
     try{
       const response=await adminFetch('/api/admin/nonmarket-order-requests',{
         method:'PATCH',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({requestId,status}),
+        body:JSON.stringify({requestId,action,version:row.reviewVersion??0,note:fields.get('note'),quote}),
       });
       const data=await response.json().catch(()=>({}));
+      if(response.status===409)throw new Error('Refresh and review the latest messages. Assign the request to yourself before making changes.');
       if(!response.ok||!data.success)throw new Error(data.code||'Update was not saved.');
       await reload();
     }catch(e){setError(e instanceof Error?e.message:'Unable to update.');}
@@ -62,24 +81,27 @@ export default function MerchantOrderRequestsPage(){
       <p className="text-xs font-semibold uppercase tracking-widest text-emerald-800">Taste of Gratitude Admin</p>
       <h1 className="mt-2 text-3xl font-bold">Customer order requests</h1>
       <p className="mt-3 text-sm leading-6 text-stone-700">
-        These saved requests are unpaid and unreserved. Older records from the previous inbox are separate.
+        These website requests are unpaid and unreserved.
         Confirm real bottles, current batch capacity, customer fulfillment details,
         eligible shipping and every fee before offering a Square payment link.
         Follow up through your Square Messages inbox after a customer-initiated conversation
         or through an authorized business email channel.
       </p>
       <button type="button" onClick={()=>void reload()} className="mt-4 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white">Refresh requests</button>
+      <form className="mt-5 flex flex-wrap items-center gap-3" onSubmit={event=>{event.preventDefault();setPage(1);setReference(search.trim());}}>
+        <label>Receipt reference <input type="search" className="rounded-lg border p-2" value={search} onChange={e=>setSearch(e.target.value)} pattern="[A-Fa-f0-9]{12}" maxLength={12}/></label>
+        <button disabled={loading} className="min-h-11 underline">Find request</button>
+        <button type="button" disabled={loading} onClick={()=>{setPage(1);setReference('');setSearch('');}}>Show all</button>
+      </form>
+      <div className="flex items-center gap-4">
+        <button className="min-h-11 disabled:opacity-50" disabled={loading||page===1} onClick={()=>setPage(page-1)}>Previous</button>
+        Page {page}
+        <button className="min-h-11 disabled:opacity-50" disabled={loading||!more} onClick={()=>setPage(page+1)}>Next</button>
+      </div>
     </header>
     {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">{error}</p>}
-    {!loading&&<nav aria-label="Request pages" className="flex gap-4">
-      {cursor&&<button type="button" onClick={()=>setCursor('')} className="underline">Latest requests</button>}
-      {rows.length===75&&<button type="button" className="underline" onClick={()=>{
-        const row=rows[rows.length-1];
-        setCursor('?beforeAt='+Date.parse(row.createdAt)+'&beforeId='+encodeURIComponent(row._id));
-      }}>Older requests</button>}
-    </nav>}
     {loading?<p role="status" className="text-sm">Loading secure customer requests…</p>:
-      !rows.length?<p className="rounded-xl border border-stone-200 bg-white p-6 text-sm">No active requests found.</p>:
+      !rows.length?error?null:<p className="rounded-xl border border-stone-200 bg-white p-6 text-sm">No active requests found.</p>:
       <section className="space-y-4" aria-label="Unpaid customer requests">
         {rows.map(row=><article key={row._id} className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -125,16 +147,30 @@ export default function MerchantOrderRequestsPage(){
               </a>
             </section>
           )}
-          <div className="mt-4 flex flex-wrap gap-2">
-            {statuses.map(choice=><button type="button" key={choice.value}
-              onClick={()=>setStatus(row._id,choice.value)}
-              disabled={busy!==''||(row.status==='declined'&&choice.value!=='declined')}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">
-                {busy===row._id?'Saving…':choice.label}
-              </button>)}
-            <button type="button" onClick={()=>navigator.clipboard?.writeText(row._id.slice(-12))}
-              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold">Copy reference</button>
+          <div className="mt-4 rounded-xl bg-stone-50 p-4">
+            <h3 className="font-semibold">Review history</h3>
+            <p className="break-all text-sm">Assigned to {row.assignedTo||'nobody yet'}</p>
+            <ol>{row.reviewHistory?.map(entry=><li className="mt-3 break-words text-sm" key={entry.version}>
+              {new Date(entry.at).toLocaleString()} · {entry.actor} · {entry.action}
+              {entry.quote&&<strong> · ${(entry.quote.totalCents/100).toFixed(2)}</strong>}
+              <p>{entry.note}</p>
+            </li>)}</ol>
           </div>
+          {row.status!=='declined'&&<form onSubmit={event=>review(event,row)} className="mt-4 space-y-3">
+            <label className="block">Internal note or customer-approved correction
+              <textarea className="mt-1 block w-full rounded-lg border p-2" name="note" required maxLength={800}/>
+            </label>
+            <p className="text-sm">Assign this request to yourself first. Confirm availability for the original items. A different basket requires a fresh request. Only a published quote and status appear on the customer receipt. No email or SMS is sent here.</p>
+            {row.status==='availability_checked'&&<fieldset className="flex flex-wrap gap-4">
+              <legend>Verified additions to the original estimate</legend>
+              <label>Tax ($) <input name="tax" type="number" min="0" step="0.01" className="w-28 rounded border p-2"/></label>
+              <label>Fees ($) <input name="fee" type="number" min="0" step="0.01" className="w-28 rounded border p-2"/></label>
+            </fieldset>}
+            <div className="flex flex-wrap gap-2">
+              {actions.filter(([value])=>value==='claim'||(row.assignedTo&&(value!=='quote'||row.status==='availability_checked'))).map(([value,label])=>
+                <button type="submit" key={value} value={value} disabled={!!busy||loading} className="min-h-11 rounded-lg border px-3 font-semibold disabled:opacity-50">{label}</button>)}
+            </div>
+          </form>}
           <p className="mt-3 text-xs leading-5 text-stone-600">A status note is not payment evidence. Never mark a customer order paid until Square verifies payment.</p>
         </article>)}
       </section>}

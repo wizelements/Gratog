@@ -1,7 +1,8 @@
+import { reviewSchema, reviewRequest } from '@/lib/commerce/request-review';
 import { NextResponse } from 'next/server';
 import { requestDatabase } from '@/lib/commerce/request-database.mjs';
 import { ensureTursoAdminSchema, verifyAdminInTurso } from '@/lib/auth/turso-admin-store.mjs';
-import { ensureRequests, listRequests, updateRequestStatus } from '@/lib/commerce/turso-requests.mjs';
+import { ensureRequests, listRequests } from '@/lib/commerce/turso-requests.mjs';
 import { withAdminMiddleware } from '@/lib/middleware/admin';
 import { PERMISSIONS } from '@/lib/security';
 
@@ -20,6 +21,14 @@ export const GET=withAdminMiddleware(async(request)=>{
     const db=requestDatabase();
     if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     if(!await verifyAdminInTurso(db,request.admin))return fail('SESSION_EXPIRED',401);
+    if(request.nextUrl.searchParams.has('page')){
+      const params=request.nextUrl.searchParams;
+      const page=Number(params.get('page'));
+      const ref=(params.get('ref')||'').toLowerCase().trim();
+      if(!Number.isSafeInteger(page)||page<1||page>10000||(ref&&!/^[a-f0-9]{12}$/.test(ref)))return fail('INVALID_FILTER',400);
+      const found=await db.execute({sql:'SELECT payload FROM tog_order_requests WHERE (? = 0 OR substr(id,-12)=?) ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?',args:[ref?1:0,ref,(page-1)*50]});
+      return NextResponse.json({success:true,more:found.rows.length>50,requests:found.rows.slice(0,50).map((r:any)=>JSON.parse(r.payload))},{headers});
+    }
     const at=request.nextUrl.searchParams.get('beforeAt');
     const id=request.nextUrl.searchParams.get('beforeId');
     if((at===null)!==(id===null)||(at!==null&&(!/^\d+$/.test(at)||!Number.isSafeInteger(Number(at))||
@@ -33,18 +42,15 @@ export const GET=withAdminMiddleware(async(request)=>{
 export const PATCH=withAdminMiddleware(async(request)=>{
   let body:any;
   try{body=await request.json();}catch{return fail('INVALID_JSON',400);}
-  const id=typeof body?.requestId==='string'?body.requestId:'';
-  const status=typeof body?.status==='string'?body.status:'';
-  if(!/^nonmarket_order_request_[a-f0-9]{64}$/.test(id))return fail('INVALID_REQUEST_ID');
-  const allowed=['contacting_customer','awaiting_customer_changes','declined'];
-  if(!allowed.includes(status))return fail('STATUS_REQUIRES_PAYMENT_VERIFICATION');
+  const parsed=reviewSchema.safeParse(body);
+  if(!parsed.success)return fail('INVALID_REVIEW');
   try{
     const db=requestDatabase();
     if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     if(!await verifyAdminInTurso(db,request.admin))return fail('SESSION_EXPIRED',401);
     await ensureRequests(db);
-    const result=await updateRequestStatus(db,id,status,request.admin.email);
-    if(result!=='updated')return fail(result,result==='REQUEST_NOT_FOUND'?404:409);
-    return NextResponse.json({success:true,requestId:id,status,paymentStatus:'not_charged'}, {headers});
+    const result=await reviewRequest(db,parsed.data,request.admin.id);
+    if('error' in result)return fail(result.error||'UPDATE_FAILED',result.code||409);
+    return NextResponse.json({success:true,...result,paymentStatus:'not_charged'}, {headers});
   }catch{return fail('REQUEST_UPDATE_UNAVAILABLE',503);}
 },{permission:PERMISSIONS.ORDERS_UPDATE_STATUS,resource:'nonmarket_order_requests',action:'update'});

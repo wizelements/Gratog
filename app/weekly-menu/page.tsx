@@ -1,3 +1,4 @@
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import Link from 'next/link';
 import WeeklyMenuPage from '@/components/weekly-menu/WeeklyMenuPage';
 import { PRODUCTS } from '@/data/products';
@@ -29,9 +30,13 @@ export default async function WeeklyMenuLandingPage() {
   if (!menu || result.status !== 'active' || mapped.status !== 'mapped' || (menu.marketId && markets.length !== 1)) {
     return <main className="mx-auto max-w-3xl space-y-5 px-5 py-16">
       <h1 className="text-3xl font-semibold">The weekly menu is being confirmed</h1>
+      <p>{SERENBE_PICKUP}</p>
       <p>Ask about a flavor or the next market. We’ll confirm availability and price before any payment.</p>
+      <h2 className="text-xl font-semibold">Market favorites</h2>
+      <p>Ask about a favorite while we confirm the selection. No stock is held.</p>
+      <Link className="inline-block py-3 underline" href="/contact?request=market-preorder&product=melon-rita&market=serenbe&seenCents=1199#send-message">Ask about Melon Rita</Link>
       <div className="flex flex-wrap items-center gap-4">
-        <Link className="inline-block rounded-full bg-emerald-800 px-6 py-3 font-semibold text-white" href="/contact?request=market-preorder#send-message">Ask about market availability</Link>
+        <Link className="inline-block rounded-full bg-emerald-800 px-6 py-3 font-semibold text-white" href="/contact?request=market-preorder&market=serenbe#send-message">Ask about market availability</Link>
         <Link className="font-semibold underline" href="/order-request">Request pickup or delivery</Link>
       </div>
     </main>;

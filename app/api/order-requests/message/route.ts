@@ -26,6 +26,19 @@ export async function POST(request: NextRequest) {
   const messageId = typeof body?.messageId === 'string' ? body.messageId : '';
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  if(body?.action==='review'){
+    if(!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId)||!email||email.length>254)
+      return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
+    try{
+      const db=requestDatabase();
+      const result=await db.execute({sql:`SELECT payload FROM tog_order_requests WHERE id=?
+        AND json_extract(payload,'$.customer.email')=? AND json_extract(payload,'$.paymentStatus')='not_charged'`, args:[requestId,email]});
+      if(!result.rows.length)return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
+      const row=JSON.parse(String(result.rows[0].payload));
+      return NextResponse.json({success:true,status:row.status,quote:row.status==='quoted'?row.finalQuote:null,
+        updatedAt:row.lastMerchantActionAt||null},{headers:HEADERS});
+    }catch{return fail('REVIEW_UNAVAILABLE','Please try again later.',503);}
+  }
   if (!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(messageId) ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||

@@ -1,3 +1,4 @@
+import { requestDatabase } from '@/lib/commerce/request-database.mjs';
 /**
  * Health Check Endpoint
  * Used by CI/CD and monitoring to verify server is running
@@ -28,6 +29,28 @@ interface HealthStatus {
 }
 
 export async function GET() {
+  if (process.env.VERCEL_ENV==='preview' && process.env.DATABASE_PROVIDER==='turso') {
+    let isolatedDatabase=false, databaseConnected=false, squareSandbox=false;
+    try {
+      const db=requestDatabase();
+      isolatedDatabase=true;
+      const result=await db.execute('SELECT count(*) AS n FROM menus');
+      databaseConnected=Number.isSafeInteger(Number(result.rows[0]?.n));
+    } catch { /* Keep isolated preview failures generic. */ }
+    if(isolatedDatabase && process.env.SQUARE_ACCESS_TOKEN){
+      try{
+        const response=await fetch('https://connect.squareupsandbox.com/v2/locations',{
+          headers:{Authorization:'Bearer '+process.env.SQUARE_ACCESS_TOKEN},redirect:'error',cache:'no-store',
+          signal:AbortSignal.timeout(5000)
+        });
+        const data=response.ok?await response.json():null;
+        squareSandbox=Array.isArray(data?.locations)&&data.locations.some((l:{status:string})=>l.status==='ACTIVE');
+      }catch{/* No production fallback. */}
+    }
+    const ready=databaseConnected&&squareSandbox;
+    return NextResponse.json({isolatedDatabase,databaseConnected,squareSandbox,ready},
+      {status:ready?200:503,headers:{'Cache-Control':'private, no-store'}});
+  }
   const startTime = Date.now();
   
   try {

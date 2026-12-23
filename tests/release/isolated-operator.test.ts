@@ -111,10 +111,18 @@ it('checks the current session, reads both inboxes, rejects missing CSRF and res
   const orders='nonmarket-order-requests';
   expect((await (await inbox(request('contact-messages',both))).json()).messages[0].message).toBe('64 oz at Serenbe');
   expect((await (await list(request(orders,both))).json()).requests[0].merchandiseTotalCents).toBe(1599);
-  const data={requestId:id,status:'awaiting_customer_changes'};
+  const data={requestId:id,action:'claim',version:0,note:'First review'};
   expect((await status(request(orders,both,data,undefined,'PATCH'))).status).toBe(403);
   expect((await status(request(orders,both,data,key,'PATCH'))).status).toBe(200);
   expect((await state.db.execute('SELECT count(*) n FROM tog_admin_users')).rows[0].n).toBe(1);
+  expect((await status(request(orders,both,data,key,'PATCH'))).status).toBe(409);
+  for(const [version,action] of ['correction','availability','quote'].entries()){
+    const edit={...data,version:version+1,action,...(action==='quote'?{quote:{taxCents:100,feeCents:200}}:{})};
+    expect((await status(request(orders,both,edit,key,'PATCH'))).status).toBe(200);
+  }
+  const verified=(await (await list(request(orders,both))).json()).requests[0];
+  expect(verified.finalQuote.totalCents).toBe(1899);
+  expect(verified.reviewHistory.length).toBe(4);
   // Use this same authenticated session to publish and withdraw a dated week.
   await state.db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, name TEXT, slug TEXT, active INTEGER)');
   await state.db.executeMultiple(await readFile(new URL('../../db/migrations/0031_weekly_menu_model.sql',import.meta.url),'utf8'));
