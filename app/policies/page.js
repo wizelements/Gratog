@@ -84,8 +84,8 @@ export default function PoliciesPage() {
             <section className="space-y-3">
               <h3 className="font-semibold text-base">4. Payment</h3>
               <p>
-                We accept major credit cards and debit cards. Payment is processed securely 
-                through Square. By placing an order, you authorize us to charge the payment 
+                A request does not reserve stock or authorize a charge. We confirm the full total before you pay securely 
+                through Square. When you approve payment, you authorize us to charge the payment 
                 method provided for the total order amount.
               </p>
             </section>

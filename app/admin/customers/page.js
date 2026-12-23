@@ -1,213 +1,84 @@
 'use client';
 
-export const dynamic = 'force-dynamic';
-
-import { useState, useEffect } from 'react';
-import { logger } from '@/lib/logger';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useEffect, useState } from 'react';
+import { adminFetch } from '@/lib/admin-fetch';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Search, Phone, Mail, ShoppingBag, Users, Star, User } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState([]);
+  const [query, setQuery] = useState({ page: 1, hasOrders: '' });
+  const [snapshot, setSnapshot] = useState(null);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [segment, setSegment] = useState('all');
-
   useEffect(() => {
-    fetchCustomers();
-  }, [segment]);
-
-  const fetchCustomers = async () => {
-    try {
-      const params = new URLSearchParams();
-      if (segment !== 'all') params.append('segment', segment);
-      
-      const response = await fetch(`/api/customers?${params}`);
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const data = await response.json();
-      setCustomers(data.customers || []);
-    } catch (error) {
-      logger.error('Admin', 'Failed to fetch customers', error);
-    } finally {
-      setLoading(false);
+    let current = true;
+    const controller = new AbortController();
+    async function readPage() {
+      setLoading(true);
+      setError('');
+      const params = new URLSearchParams({ page: String(query.page), limit: '25' });
+      if (query.hasOrders) params.set('hasOrders', query.hasOrders);
+      try {
+        const response = await adminFetch('/api/admin/customers?' + params, {
+          cache: 'no-store', signal: controller.signal,
+        });
+        if (!current) return;
+        if ([401,403].includes(response.status)) {
+          setSnapshot(null);
+          setError('Sign in with customer access to view this list.');
+          return;
+        }
+        const body = await response.json();
+        if (!response.ok || !body.success || !Array.isArray(body.customers) ||
+            body.pagination?.page !== query.page || !Number.isSafeInteger(body.pagination.total) ||
+            !Number.isSafeInteger(body.pagination.pages) || !Number.isSafeInteger(body.stats?.totalCustomers)) {
+          throw new Error('Invalid customer page');
+        }
+        if (current) setSnapshot({ ...body, query });
+      } catch {
+        if (current) setError('Could not refresh customer records. Try again.');
+      } finally {
+        if (current) setLoading(false);
+      }
     }
-  };
+    readPage();
+    return () => { current = false; controller.abort(); };
+  }, [query]);
 
-  const filteredCustomers = customers.filter(customer =>
-    customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    customer.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    customer.phone.includes(searchQuery)
-  );
-
-  const segments = {
-    all: customers.length,
-    new: customers.filter(c => c.segment === 'new').length,
-    regular: customers.filter(c => c.segment === 'regular').length,
-    vip: customers.filter(c => c.segment === 'vip').length,
-    inactive: customers.filter(c => c.segment === 'inactive').length
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold">Customers</h1>
-        <p className="text-muted-foreground mt-1">
-          Manage your customer relationships
-        </p>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Users className="h-4 w-4" />
-              Total Customers
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{segments.all}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <User className="h-4 w-4" />
-              New
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{segments.new}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <ShoppingBag className="h-4 w-4" />
-              Regular
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{segments.regular}</div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Star className="h-4 w-4 text-[#D4AF37]" />
-              VIP
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-[#D4AF37]">{segments.vip}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Search */}
-      <div className="flex items-center gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by name, email, or phone..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-            aria-label="Search customers by name, email, or phone"
-          />
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <Tabs value={segment} onValueChange={setSegment}>
-        <TabsList>
-          <TabsTrigger value="all">All ({segments.all})</TabsTrigger>
-          <TabsTrigger value="new">New ({segments.new})</TabsTrigger>
-          <TabsTrigger value="regular">Regular ({segments.regular})</TabsTrigger>
-          <TabsTrigger value="vip">VIP ({segments.vip})</TabsTrigger>
-          <TabsTrigger value="inactive">Inactive ({segments.inactive})</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value={segment} className="mt-6">
-          {loading ? (
-            <Card>
-              <CardContent className="text-center py-12">
-                <p className="text-muted-foreground">Loading customers...</p>
-              </CardContent>
-            </Card>
-          ) : filteredCustomers.length === 0 ? (
-            <Card>
-              <CardContent className="text-center py-12">
-                <Users className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
-                <p className="text-muted-foreground">No customers found</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="space-y-4">
-              {filteredCustomers.map(customer => (
-                <Card key={customer._id} className="hover-lift">
-                  <CardContent className="p-6">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h3 className="text-lg font-semibold">{customer.name}</h3>
-                          {customer.segment === 'vip' && (
-                            <Badge className="bg-[#D4AF37]">
-                              <Star className="h-3 w-3 mr-1" />
-                              VIP
-                            </Badge>
-                          )}
-                          {customer.segment === 'new' && (
-                            <Badge variant="secondary">New</Badge>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-muted-foreground">
-                          <div className="flex items-center gap-2">
-                            <Mail className="h-4 w-4" />
-                            {customer.email}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Phone className="h-4 w-4" />
-                            {customer.phone}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <ShoppingBag className="h-4 w-4" />
-                            {customer.stats?.totalOrders || 0} orders • ${((customer.stats?.totalSpent || 0) / 100).toFixed(2)} spent
-                          </div>
-                        </div>
-
-                        {customer.stats?.lastOrderDate && (
-                          <p className="text-xs text-muted-foreground mt-2">
-                            Last order: {new Date(customer.stats.lastOrderDate).toLocaleDateString()}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline">
-                          <Phone className="h-4 w-4" />
-                        </Button>
-                        <Button size="sm" variant="outline">
-                          <Mail className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+  const [search, setSearch] = useState('');
+  const visible = snapshot?.customers.filter(row =>
+    [row.name, row.email].some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))
+  ) ?? [];
+  const pagination = snapshot?.pagination;
+  return <main className="mx-auto max-w-5xl space-y-5 p-4">
+    <h1 className="text-3xl font-semibold">Customers</h1>
+    <p>Customer records are separate from membership and newsletter consent.</p>
+    <div className="flex flex-wrap items-center gap-3">
+      <label>Order history <select className="rounded border p-2" value={query.hasOrders}
+        onChange={event => { setSearch(''); setQuery({page:1, hasOrders:event.target.value}); }}>
+        <option value="">All customers</option><option value="true">With orders</option><option value="false">Without orders</option>
+      </select></label>
+      <input type="search" className="w-full rounded border p-3 sm:w-72" value={search}
+        placeholder="Search this page" aria-label="Search this page by name or masked email"
+        onChange={event=>setSearch(event.target.value)} />
+      <Button disabled={loading} onClick={()=>setQuery({...query})}>Refresh</Button>
     </div>
-  );
+    {loading && <p role="status">Loading customers…</p>}
+    {error && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-950">{error}</p>}
+    {snapshot && <section aria-label="Customer records" className="space-y-4">
+      {snapshot.query !== query && <p>Showing the previous results until the new list loads.</p>}
+      <p role="status">Total customers: {snapshot.stats.totalCustomers} · Matching order history: {pagination.total}</p>
+      <ul className="divide-y rounded-xl border bg-white">
+        {visible.map((row,i)=><li key={row._id || row.id || i} className="flex flex-wrap justify-between gap-3 p-4">
+          <div className="min-w-0 break-words"><strong>{row.name || 'Name unavailable'}</strong><div>{row.email || 'Email unavailable'}</div></div>
+          <span>{Number.isSafeInteger(row.orderCount) ? row.orderCount + ' orders' : 'Order count unavailable'}</span>
+        </li>)}
+      </ul>
+      {!visible.length && <p>{pagination.total ? 'No matches on this page.' : 'No customer records match this filter.'}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={loading || pagination.page <= 1} onClick={()=>{setSearch('');setQuery({...snapshot.query,page:pagination.page-1});}}>Previous</Button>
+        <span>Page {pagination.page} of {Math.max(1,pagination.pages)}</span>
+        <Button disabled={loading || pagination.page >= pagination.pages} onClick={()=>{setSearch('');setQuery({...snapshot.query,page:pagination.page+1});}}>Next</Button>
+      </div>
+    </section>}
+  </main>;
 }

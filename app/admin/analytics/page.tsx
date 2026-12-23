@@ -32,35 +32,29 @@ export default function AnalyticsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedMarket, _setSelectedMarket] = useState('all');
 
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
-    fetchAnalytics();
-  }, [period, selectedMarket]);
-
-  const fetchAnalytics = async () => {
+    const controller = new AbortController();
     setIsLoading(true);
-    try {
-      const params = new URLSearchParams({
-        period,
-        marketId: selectedMarket,
-      });
-      const response = await fetch(`/api/analytics?${params}`);
-      if (response.ok) {
+    setData(null);
+    const params = new URLSearchParams({period, marketId:selectedMarket});
+    fetch('/api/analytics?' + params, { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw Error('Unavailable');
         const result = await response.json();
-        setData(result);
-      }
-    } catch (error) {
-      console.error('Failed to fetch analytics:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+        if (!controller.signal.aborted && Array.isArray(result.topItems) && Number.isFinite(result.revenue)) setData(result);
+      })
+      .catch(() => { if (!controller.signal.aborted) setData(null); })
+      .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
+    return () => controller.abort();
+  }, [period, selectedMarket, refresh]);
 
   const exportCSV = () => {
     if (!data) return;
     
     const csvContent = [
-      ['Item', 'Quantity Sold', 'Revenue'].join(','),
-      ...data.topItems.map(item => [item.name, item.count, item.revenue.toFixed(2)].join(',')),
+      ['Top item', 'Paid quantity', 'Gross line subtotal'].join(','),
+      ...data.topItems.map(item => ['"' + String(item.name).replace(/"/g, '""').replace(/^\s*[=+@-]/, match => "'" + match) + '"', item.count, item.revenue.toFixed(2)].join(',')),
     ].join('\n');
     
     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -69,6 +63,7 @@ export default function AnalyticsPage() {
     a.href = url;
     a.download = `analytics-${period}.csv`;
     a.click();
+    URL.revokeObjectURL(url);
   };
 
   if (isLoading) {
@@ -79,6 +74,7 @@ export default function AnalyticsPage() {
     );
   }
 
+  if (!data) return <div role="alert" className="p-6">Report unavailable. Check staff access or try again. <Button onClick={()=>setRefresh(n=>n+1)}>Retry</Button></div>;
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -90,19 +86,20 @@ export default function AnalyticsPage() {
           </div>
           <Button variant="outline" size="sm" onClick={exportCSV}>
             <Download className="w-4 h-4 mr-1" />
-            Export
+            Export top items
           </Button>
         </div>
       </header>
 
       <div className="max-w-6xl mx-auto p-4 space-y-6">
+        <p className="text-sm">Paid market orders by creation date, Eastern time. Gross order totals include tax. Item subtotals exclude tax. Partial refunds and settlements require separate verification.</p>
         {/* Period Selector */}
         <div className="flex gap-4 items-center">
           <Tabs value={period} onValueChange={(v) => setPeriod(v as typeof period)}>
             <TabsList>
               <TabsTrigger value="today">Today</TabsTrigger>
-              <TabsTrigger value="week">This Week</TabsTrigger>
-              <TabsTrigger value="month">This Month</TabsTrigger>
+              <TabsTrigger value="week">Last 7 days</TabsTrigger>
+              <TabsTrigger value="month">Last 30 days</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -112,14 +109,14 @@ export default function AnalyticsPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Revenue
+                Gross paid
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                ${data?.revenue?.toFixed(0) || 0}
+                ${data?.revenue?.toFixed(2) || 0}
               </div>
-              {data?.dailyComparison && (
+              {!!data?.dailyComparison && (
                 <div className={cn(
                   "flex items-center text-xs mt-1",
                   data.dailyComparison >= 0 ? "text-emerald-600" : "text-red-600"
@@ -137,7 +134,7 @@ export default function AnalyticsPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Orders
+                Paid orders
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -161,7 +158,7 @@ export default function AnalyticsPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Customers
+                Distinct phones
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -181,7 +178,7 @@ export default function AnalyticsPage() {
                 <div>
                   <div className="flex justify-between text-sm mb-1">
                     <span>Online (Square)</span>
-                    <span className="font-medium">${data?.onlineRevenue?.toFixed(0) || 0}</span>
+                    <span className="font-medium">${data?.onlineRevenue?.toFixed(2) || 0}</span>
                   </div>
                   <div className="h-2 bg-muted rounded-full overflow-hidden">
                     <div 
@@ -198,7 +195,7 @@ export default function AnalyticsPage() {
                 <div>
                   <div className="flex justify-between text-sm mb-1">
                     <span>Cash</span>
-                    <span className="font-medium">${data?.cashRevenue?.toFixed(0) || 0}</span>
+                    <span className="font-medium">${data?.cashRevenue?.toFixed(2) || 0}</span>
                   </div>
                   <div className="h-2 bg-muted rounded-full overflow-hidden">
                     <div 
@@ -238,7 +235,7 @@ export default function AnalyticsPage() {
                         {item.count} sold
                       </div>
                     </div>
-                    <div className="font-semibold">${item.revenue.toFixed(0)}</div>
+                    <div className="font-semibold">${item.revenue.toFixed(2)}</div>
                   </div>
                 ))}
               </div>

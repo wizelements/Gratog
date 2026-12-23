@@ -87,10 +87,10 @@ export default function TermsPage() {
             <div>
               <h3 className="font-semibold mb-2">Payment Terms</h3>
               <ul className="list-disc list-inside space-y-1 text-sm">
-                <li>Payment is required at the time of order placement</li>
+                <li>Sending an order request is free and does not hold stock. Pay through Square after we confirm availability, fulfillment and the final total.</li>
                 <li>We accept major credit cards and digital payments through Square</li>
                 <li>All payments are processed securely through our payment partner</li>
-                <li>Prices include applicable taxes and fees</li>
+                <li>The final quote lists applicable taxes and fees before payment</li>
               </ul>
             </div>
           </CardContent>
@@ -115,7 +115,7 @@ export default function TermsPage() {
               <h3 className="font-semibold mb-2">Delivery Service</h3>
               <ul className="list-disc list-inside space-y-1 text-sm">
                 <li>Delivery is limited to eligible Georgia addresses within our active local service area</li>
-                <li>Delivery fees vary by location and are calculated at checkout</li>
+                <li>We confirm the delivery fee for your location before payment</li>
                 <li>Delivery times are estimates and may vary due to traffic or weather</li>
                 <li>Someone must be available to receive the delivery</li>
               </ul>
