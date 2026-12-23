@@ -21,7 +21,7 @@ async function check(page) {
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
 }
 async function go(page,path) {
-  const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:90000});
+  const response=await page.goto(origin+path,{waitUntil:'load',timeout:90000});
   assert.equal(response?.status(),200);
 }
 // Next development mode alone forces PWADiagnostics over the lower half of a phone.
@@ -52,7 +52,14 @@ try {
     const context=await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
     await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     const page=await context.newPage();
-    page.on('pageerror', error => console.log('Browser error class',error.name));
+    const browserErrors=[];
+    page.on('pageerror',error=>{
+      // A visible receipt is insufficient if the page threw while loading.
+      const detail=[error.name,error.message.slice(0,120),new URL(page.url()).pathname,
+        error.stack?.split('\n')[1]?.trim().slice(0,150)];
+      console.log('Uncaught browser error',JSON.stringify(detail));
+      browserErrors.push(detail);
+    });
     page.setDefaultTimeout(45000);
     const email='qa-'+randomUUID()+'@example.invalid';
     console.log('QA viewport',width,'checking unsupported sizes and fulfillment');
@@ -67,6 +74,7 @@ try {
     const form=page.locator('form').filter({has:page.getByLabel('Quantity of Herbal Vibe')});
     await expect(form.getByLabel('Quantity of Herbal Vibe')).toHaveValue('1');
     await expect(form.locator('select')).toHaveValue('delivery');
+    await expect(form).toContainText('Serenbe pickup is during market hours on dates we attend.');
     await expect(form).toContainText('Items subtotal: $15.99');
     await check(page);
     const send=form.getByRole('button',{name:/Send my order details/});
@@ -204,5 +212,7 @@ try {
     await expect(inquiry.getByText(/check with us by email/)).toBeVisible();
     console.log('PASS storefront loopback',width,'delivery $15.99, return link, conflicting size, 64 oz Serenbe $47.96, two receipts');
     await context.close();
+    assert.deepEqual(browserErrors,[],'Uncaught exception in storefront journey');
+    console.log('PASS no uncaught browser exceptions',width);
   }
 } finally {await browser.close();await mongo.close();}
