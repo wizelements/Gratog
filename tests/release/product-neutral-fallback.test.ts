@@ -6,7 +6,7 @@ vi.mock('@/lib/product-sync-engine', () => ({ UNIFIED_PRODUCTS_COLLECTION: 'unif
 vi.mock('@/data/products', () => ({
   getProductBySlugOrId: () => null, mergeWithCuratedProduct: (x:unknown) => x, toStorefrontProduct: (x:unknown) => x,
 }));
-afterEach(()=>{ vi.unstubAllGlobals(); });
+afterEach(()=>{ vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const state = vi.hoisted(() => ({ record: null as any, unavailable: false }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not found'); }, permanentRedirect: () => {} }));
 vi.mock('@/lib/db-optimized', () => ({ connectToDatabase: async () => {
@@ -20,7 +20,14 @@ const params = Promise.resolve({ slug: 'example' });
 const storageFallback = 'Keep refrigerated and follow the storage instructions on the label.';
 
 describe('product page neutral fallback', () => {
-  beforeEach(() => { state.unavailable = false; state.record = null; vi.stubGlobal('React', React); });
+  // These fixtures exercise the legacy document adapter. The isolated Turso
+  // projection has its own fixtures in request-catalog.test.ts.
+  beforeEach(() => {
+    vi.stubEnv('GITHUB_ACTIONS','false');
+    vi.stubEnv('VERCEL_ENV',undefined);
+    vi.stubEnv('DATABASE_PROVIDER',undefined);
+    vi.stubEnv('TOG_DISPOSABLE_REQUEST_DB',undefined);
+    state.unavailable = false; state.record = null; vi.stubGlobal('React', React); });
 
   it.each(['Lemonades & Juices', 'gels', 'unknown'])('uses neutral description, flavor, and storage for missing copy in %s', async category => {
     state.record = { id:'example', slug:'example', name:'Example', category, price:11.99, variations:[{ id:'size', name:'Regular', price:11.99 }] };

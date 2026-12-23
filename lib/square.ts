@@ -19,8 +19,6 @@ export function getSquareClient(): SquareClient {
   const environment = envRaw.trim().toLowerCase();
 
   debug(`${LOG_PREFIX} 🔍 Square client configuration:`, {
-    tokenPrefix: accessToken.substring(0, 10),
-    tokenLength: accessToken.length,
     envRaw,
     envNormalized: environment,
     willUseEnvironment: environment === 'production' ? 'Production' : 'Sandbox'
@@ -177,9 +175,6 @@ export function validateSquareConfig() {
   
   debug('✅ Square configuration validated:', {
     environment,
-    tokenPrefix: accessToken.substring(0, 10) + '...',
-    tokenLength: accessToken.length,
-    applicationIdPrefix: appId.substring(0, 10) + '...',
     locationId: locationId
   });
   
@@ -193,7 +188,7 @@ export function validateSquareConfig() {
 
 // Error handling helper for Square API responses
 export function handleSquareError(error: any) {
-  console.error('Square API Error:', error);
+  console.error('Square API request failed');
   
   if (error.errors && Array.isArray(error.errors)) {
     const errorMessages = error.errors.map((e: any) => e.detail || e.code || 'Unknown error');

@@ -10,6 +10,7 @@ import { CheckoutStage } from '@/stores/checkout';
 
 interface CheckoutProgressProps {
   currentStage: CheckoutStage;
+  reviewLabel?: string;
   onStageClick?: (stage: CheckoutStage) => void;
 }
 
@@ -19,7 +20,7 @@ const STAGES = [
   { key: 'review' as CheckoutStage, label: 'Review & Pay', step: 3 }
 ];
 
-export default function CheckoutProgress({ currentStage, onStageClick }: CheckoutProgressProps) {
+export default function CheckoutProgress({ currentStage, onStageClick, reviewLabel }: CheckoutProgressProps) {
   const currentStep = STAGES.find(s => s.key === currentStage)?.step || 1;
   
   return (
@@ -41,6 +42,7 @@ export default function CheckoutProgress({ currentStage, onStageClick }: Checkou
           
           {/* Step indicators */}
           {STAGES.map((stage) => {
+            const label = stage.key === 'review' && reviewLabel ? reviewLabel : stage.label;
             const isActive = stage.key === currentStage;
             const isCompleted = stage.step < currentStep;
             
@@ -56,7 +58,7 @@ export default function CheckoutProgress({ currentStage, onStageClick }: Checkou
                 {...(isClickable ? { 
                   type: 'button' as const,
                   onClick: () => onStageClick(stage.key),
-                  'aria-label': `Go back to ${stage.label}`,
+                  'aria-label': `Go back to ${label}`,
                 } : {})}
               >
                 <motion.div
@@ -95,7 +97,7 @@ export default function CheckoutProgress({ currentStage, onStageClick }: Checkou
                   initial={{ opacity: 0.5 }}
                   animate={{ opacity: 1 }}
                 >
-                  {stage.label}
+                  {label}
                 </motion.span>
               </Wrapper>
             );

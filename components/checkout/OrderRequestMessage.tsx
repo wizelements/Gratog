@@ -5,9 +5,10 @@ import { useRef, useState, type FormEvent } from 'react';
 type Props = {
   requestId: string;
   email: string;
+  onSaved?: () => void;
 };
 
-export default function OrderRequestMessage({ requestId, email }: Props) {
+export default function OrderRequestMessage({ requestId, email, onSaved }: Props) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +32,7 @@ export default function OrderRequestMessage({ requestId, email }: Props) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.error || 'Could not save the message.');
       setSaved(true);
+      onSaved?.();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Message unavailable.');
     } finally {
@@ -45,12 +47,12 @@ export default function OrderRequestMessage({ requestId, email }: Props) {
         Have a question about your order?
       </h3>
       <p className="mt-2 text-sm leading-6 text-stone-700">
-        Send us a note here and we’ll reply by email. This form goes to our team,
-        not to your phone’s text messages. Your items aren’t held or charged yet.
+        Your note goes to our team, not to your phone’s text messages. Sending it withdraws any current quote
+        until we confirm availability and the total again. Your original items stay the same.
       </p>
       {saved ? (
         <div role="status" className="mt-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-950">
-          Thanks for reaching out. We have your note and will follow up by email.
+          Your note is in our inbox. Check this receipt again for an updated quote.
           You haven’t been charged.
         </div>
       ) : (
@@ -65,7 +67,7 @@ export default function OrderRequestMessage({ requestId, email }: Props) {
             className="w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-base text-stone-950"
           />
           <p className="text-xs text-stone-600">
-            Order reference: {requestId.slice(-12)} · We’ll reply to: {email}
+            Order reference: {requestId.slice(-12)} · Request email: {email}
           </p>
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{error}</p>}
           <button type="submit" disabled={busy || message.trim().length < 5}

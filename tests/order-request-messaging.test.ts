@@ -1,27 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createClient } from '@libsql/client';
+import { saveRequest, ensureRequests, listRequests, appendCustomerMessage } from '@/lib/commerce/turso-requests.mjs';
 import { NextRequest } from 'next/server';
 import { verifiedSquareSmsNumber, verifiedSquareSmsHref } from '@/lib/square-messages-contact';
 import { readFileSync } from 'node:fs';
 
 const fakes = vi.hoisted(() => ({
-  findOne: vi.fn(),
-  updateOne: vi.fn(),
-  rateLimit: vi.fn(),
-  notify: vi.fn(),
+  db: null as any,
+  rateLimit: vi.fn(), notify: vi.fn(), access: vi.fn(),
 }));
-vi.mock('@/lib/db-optimized', () => ({
-  connectToDatabase: vi.fn(async () => ({
-    db: { collection: (name: string) => {
-      if (name !== 'nonmarket_order_requests') throw new Error('UNEXPECTED_COLLECTION');
-      return { findOne: fakes.findOne, updateOne: fakes.updateOne };
-    } },
-  })),
-}));
+vi.mock('@/lib/commerce/request-database.mjs', () => ({ requestDatabase: () => { fakes.access(); return fakes.db; } }));
 vi.mock('@/lib/rate-limit', () => ({
   rateLimitByIp: fakes.rateLimit,
 }));
-vi.mock('@/lib/owner-alerts', () => ({
-  sendOwnerAlert: fakes.notify,
+vi.mock('@/lib/commerce/request-notifications', () => ({
+  alertRequestOwner: fakes.notify,
 }));
 import { POST } from '../app/api/order-requests/message/route';
 
@@ -34,13 +27,14 @@ const req = (body: unknown) => new NextRequest('http://localhost/api/order-reque
 });
 
 describe('Custom-site customer message handoff: durable, no fake SMS', () => {
-  beforeEach(() => {
+  afterEach(() => { fakes.db.close(); });
+  beforeEach(async () => {
     vi.clearAllMocks();
     fakes.rateLimit.mockResolvedValue({ ok: true });
-    fakes.findOne.mockResolvedValue({
-      _id: orderId, customer: { email, name: 'Test Customer' }, customerMessages: [],
-    });
-    fakes.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    fakes.db = createClient({url:':memory:'});
+    await ensureRequests(fakes.db);
+    await saveRequest(fakes.db,{_id:orderId,customer:{email,name:'Test Customer'},requestHash:'test',
+      createdAt:new Date(),paymentStatus:'not_charged',capacityReserved:false,status:'awaiting_merchant_review'});
     fakes.notify.mockResolvedValue({ queued: true });
   });
 
@@ -51,11 +45,13 @@ describe('Custom-site customer message handoff: durable, no fake SMS', () => {
     expect(data).toMatchObject({
       success: true, delivery: 'merchant_inbox', squareSmsSent: false, messageId,
     });
-    expect(fakes.updateOne).toHaveBeenCalledTimes(1);
-    const [filter, update] = fakes.updateOne.mock.calls[0];
-    expect(filter).toMatchObject({ _id: orderId, 'customer.email': email });
-    expect(update.$push.customerMessages).toMatchObject({ messageId, message: valid.message,
-      source: 'website_form', squareSmsSent: false });
+    const rows = await listRequests(fakes.db, null);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]._id).toBe(orderId);
+    expect(rows[0].customer.email).toBe(email);
+    expect(rows[0].customerMessages).toHaveLength(1);
+    expect(rows[0].customerMessages[0]).toMatchObject({ messageId, message: valid.message,
+      source:'website_form',squareSmsSent:false });
     expect(fakes.notify).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(data)).not.toContain('paid');
   });
@@ -70,43 +66,37 @@ describe('Custom-site customer message handoff: durable, no fake SMS', () => {
       const response = await POST(req(invalid));
       expect(response.status).toBe(422);
     }
-    expect(fakes.findOne).not.toHaveBeenCalled();
+    expect(fakes.access).not.toHaveBeenCalled();
   });
 
   it('does not expose the order or append a message when email does not match', async () => {
-    fakes.findOne.mockResolvedValueOnce(null);
-    const response = await POST(req(valid));
+    const response = await POST(req({...valid,email:'wrong@example.invalid'}));
     expect(response.status).toBe(404);
-    expect(fakes.updateOne).not.toHaveBeenCalled();
-  });
-
-  it('returns success for an idempotent retry without appending or re-alerting', async () => {
-    fakes.findOne.mockResolvedValueOnce({
-      customer: { name: 'Test Customer' },
-      customerMessages: [{ messageId, message: valid.message }],
-    });
-    const response = await POST(req(valid));
-    expect(response.status).toBe(200);
-    expect((await response.json()).duplicate).toBe(true);
-    expect(fakes.updateOne).not.toHaveBeenCalled();
+    expect((await listRequests(fakes.db,null))[0].customerMessages).toHaveLength(0);
     expect(fakes.notify).not.toHaveBeenCalled();
   });
 
-  it('rejects unbounded message history and rate-limited clients', async () => {
-    fakes.findOne.mockResolvedValueOnce({
-      customer: { name: 'Test Customer' },
-      customerMessages: Array.from({ length: 12 }, (_, i) => ({ messageId: 'other-' + i })),
-    });
+  it('handles concurrent retries once and rejects a changed message using the same key',async()=>{
+    const attempts=await Promise.all(Array.from({length:10},()=>POST(req(valid))));
+    expect(attempts.filter(r=>r.status===201)).toHaveLength(1);
+    expect(attempts.filter(r=>r.status===200)).toHaveLength(9);
+    expect((await (await POST(req(valid))).json()).duplicate).toBe(true);
+    expect((await POST(req({...valid,message:'Changed message.'}))).status).toBe(409);
+    expect(fakes.notify).toHaveBeenCalledTimes(1);
+    expect((await listRequests(fakes.db,null))[0].customerMessages).toHaveLength(1);
+  });
+
+  it('rejects unbounded message history and rate-limited clients',async()=>{
+    for(let n=0;n<12;n++)await appendCustomerMessage(fakes.db,{...valid,messageId:'test-'+n});
     expect((await POST(req(valid))).status).toBe(409);
-    fakes.rateLimit.mockResolvedValueOnce({ ok: false });
+    fakes.rateLimit.mockResolvedValueOnce({ok:false});
     expect((await POST(req(valid))).status).toBe(429);
   });
 
-  it('keeps the customer request record even if an owner alert fails', async () => {
+  it('keeps the customer message even if an owner alert fails',async()=>{
     fakes.notify.mockRejectedValueOnce(new Error('provider unavailable'));
-    const response = await POST(req(valid));
-    expect(response.status).toBe(201);
-    expect(fakes.updateOne).toHaveBeenCalledTimes(1);
+    expect((await POST(req(valid))).status).toBe(201);
+    expect((await listRequests(fakes.db,null))[0].customerMessages).toHaveLength(1);
   });
 
   it('never exposes a Text Us action without verified Square toll-free identity', () => {

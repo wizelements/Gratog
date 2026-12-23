@@ -4,7 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { randomBytes, createHash } from 'node:crypto';
 import { generateAdminToken } from '@/lib/admin-session';
-import { getTursoAdminClient, ensureTursoAdminSchema, authenticateTursoAdmin, logTursoAdminEvent } from '@/lib/auth/turso-admin-store.mjs';
+import { sessionDatabase } from '@/lib/auth/session-database.mjs';
+import { authenticateTursoAdmin, logTursoAdminEvent } from '@/lib/auth/turso-admin-store.mjs';
 
 const Login = z.object({
   email: z.string().email().max(254),
@@ -16,7 +17,7 @@ const WINDOW = 15 * 60 * 1000;
 async function takeAttempt(db: any, ip: string) {
   const key = createHash('sha256').update(ip).digest('hex');
   const now = Date.now();
-  await db.execute('CREATE TABLE IF NOT EXISTS tog_admin_login_limits (ip_hash TEXT PRIMARY KEY,count INTEGER NOT NULL,expires_at INTEGER NOT NULL)');
+  if(process.env.VERCEL_ENV!=='preview'||process.env.GRATOG_SCHEMA_READY!=='1')await db.execute('CREATE TABLE IF NOT EXISTS tog_admin_login_limits (ip_hash TEXT PRIMARY KEY,count INTEGER NOT NULL,expires_at INTEGER NOT NULL)');
   await db.execute({
     sql: "INSERT INTO tog_admin_login_limits (ip_hash,count,expires_at) VALUES (?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET count=CASE WHEN expires_at<? THEN 1 ELSE count+1 END,expires_at=CASE WHEN expires_at<? THEN excluded.expires_at ELSE expires_at END",
     args: [key, now + WINDOW, now, now]
@@ -32,8 +33,7 @@ export async function POST(request: NextRequest) {
   const data = Login.safeParse(await request.json().catch(() => null));
   if (!data.success) return fail(400, 'Invalid credentials');
   try {
-    const db = getTursoAdminClient();
-    await ensureTursoAdminSchema(db);
+    const db = await sessionDatabase();
     const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
     const rate = await takeAttempt(db, ip);
     if (!rate.allowed) return fail(429, 'Too many attempts. Please try again later.');
@@ -66,8 +66,8 @@ export async function POST(request: NextRequest) {
       path: '/', maxAge: 7 * 86400
     });
     return response;
-  } catch (error) {
-    console.error('TURSO_ADMIN_LOGIN_UNAVAILABLE', error instanceof Error ? error.message : 'error');
+  } catch {
+    console.error('TURSO_ADMIN_LOGIN_UNAVAILABLE');
     return fail(503, 'Admin login is temporarily unavailable.');
   }
 }

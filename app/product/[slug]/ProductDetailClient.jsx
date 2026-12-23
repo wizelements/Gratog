@@ -18,7 +18,7 @@ import { track } from '@/utils/analytics';
 import { PUBLIC_PRODUCT_COPY_FALLBACK } from '@/lib/public-product-copy';
 import RetentionForm from '@/components/RetentionForm';
 import { getActiveProducts, getProductBySlugOrId } from '@/data/products';
-import { canSelectOrderVariant, hasPositiveCheckoutStock, isArchivedProduct, marketPreorderHref } from '@/lib/request-handoff.mjs';
+import { canSelectOrderVariant, hasPositiveCheckoutStock, isArchivedProduct, marketPreorderHref, withMarketQuote } from '@/lib/request-handoff.mjs';
 
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://tasteofgratitude.shop';
 
@@ -47,7 +47,7 @@ export default function ProductDetailClient({ product, slug }) {
     ? '/request-a-flavor?product=blue-lotus-gel'
     : needsOrderRequest
       ? `/order-request?product=${preorderSource}`
-      : marketPreorderHref(product?.slug || product?.id || slug);
+      : withMarketQuote(marketPreorderHref(product?.slug || product?.id || slug), selectedVariation?.price || product?.price);
   const productCategoryLabel = product?.categoryLabel || product?.displayCategory || product?.category || product?.intelligentCategory || 'Weekly market item';
 
   // Set default variation on mount
@@ -172,8 +172,8 @@ export default function ProductDetailClient({ product, slug }) {
     product.careInstructions ||
     'Keep refrigerated and follow the storage instructions on the label.';
   const pickupGuidance = product.isPreorder
-    ? 'Preorder items are made for your selected pickup date. Choose your market and pickup day during checkout.'
-    : 'Choose market pickup or eligible local delivery during checkout. Pickup details are confirmed before payment.';
+    ? 'Ask us to confirm availability, the pickup date and the meeting point before traveling.'
+    : 'Ask about pickup or local delivery. We’ll confirm the details and price before payment.';
   const isGel = /\bgel\b/i.test(product.name || '') || ['gel', 'gels'].includes(String(product.category || '').toLowerCase());
   const routineUse =
     product.recommendedUse ||
@@ -183,10 +183,7 @@ export default function ProductDetailClient({ product, slug }) {
   const productStory =
     product.productStory ||
     product.story ||
-    `This product is part of Taste of Gratitude's weekly small-batch menu: simple ingredients, careful preparation, and market-made freshness.`;
-  const intendedUse =
-    product.intendedUse ||
-    'Explore the ingredients, flavor, and serving suggestions to see if this is right for you.';
+    'Ask us about the current batch and serving suggestions.';
   const customerQuote = product.testimonialVerified === true
     ? (product.customerQuote || product.testimonial || null)
     : null;
@@ -226,7 +223,7 @@ export default function ProductDetailClient({ product, slug }) {
             '@type': 'Brand',
             name: 'Taste of Gratitude'
           },
-          offers: {
+          offers: product.inquiryOnly || isArchived ? undefined : {
             '@type': 'Offer',
             url: `${BASE_URL}/product/${slug}`,
             price: displayPrice,
@@ -405,14 +402,15 @@ export default function ProductDetailClient({ product, slug }) {
               ) : (
                 <div className="space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                   <div>
-                    <p className="font-semibold text-amber-950">{isBlueLotus ? 'Blue Lotus 16 oz — next batch requests' : 'Check market pickup availability'}</p>
+                    <p className="font-semibold text-amber-950">{isBlueLotus ? 'Blue Lotus 16 oz — next batch requests' : needsOrderRequest ? 'Request this item in Georgia' : 'Check market pickup availability'}</p>
                     <p className="mt-2 text-sm leading-6 text-amber-900">
                       {isBlueLotus
                          ? 'The current inventory record does not confirm available jars. Request a 16 oz jar at $36; we will confirm production and Georgia fulfillment before collecting payment.'
+                         : needsOrderRequest ? 'Send a request at no charge. We’ll confirm availability, timing and the full price before payment.'
                          : 'This item isn’t available through the regular cart. Browse the weekly menu or ask at our booth about availability.'}
                     </p>
                   </div>
-                  <RetentionForm
+                  {!product.inquiryOnly && <RetentionForm
                     intent="weekly_menu_email"
                     source={`product_${product.slug || product.id}`}
                     title="Get the next weekly menu"
@@ -427,7 +425,7 @@ export default function ProductDetailClient({ product, slug }) {
                       sourceCampaign: 'weekly_menu_drop',
                     }}
                     compact
-                  />
+                  />}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Button asChild className="h-11 rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
                       <Link
@@ -642,8 +640,8 @@ export default function ProductDetailClient({ product, slug }) {
         <section className="mt-12 rounded-2xl bg-emerald-50 p-6">
           <div className="mb-5 text-center">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-700">Pairs well with</p>
-            <h2 className="mt-2 text-2xl font-semibold text-gray-900">Try another flavor from the weekly menu.</h2>
-            <p className="mt-2 text-gray-600">These pairings come from the curated weekly market product source.</p>
+            <h2 className="mt-2 text-2xl font-semibold text-gray-900">Explore another flavor.</h2>
+            <p className="mt-2 text-gray-600">Ask us which favorites are available for your next order.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
             {relatedProducts.map((related) => (

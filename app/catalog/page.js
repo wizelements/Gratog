@@ -7,11 +7,11 @@ export const revalidate = 300;
 
 export const metadata = {
   title: 'Shop Online in Georgia | Taste of Gratitude',
-  description: 'Shop sea moss gels, lemonades, refreshers, and small-batch favorites online in Georgia. Eligible delivery and in-state shipping; separate market preorders available.',
+  description: 'Browse drinks and sea moss in Georgia. Send a request at no charge. We’ll confirm availability, delivery or pickup details and the total before payment.',
   alternates: { canonical: '/catalog' },
   openGraph: {
     title: 'Shop Taste of Gratitude Online in Georgia',
-    description: 'Explore fresh drinks and sea moss for Georgia customers. Select eligible Georgia fulfillment or market preorder pickup.',
+    description: 'Request drinks and sea moss in Georgia at no charge. We’ll confirm availability and the total before payment.',
     url: 'https://tasteofgratitude.shop/catalog',
     images: [{ url: '/images/gratog-bg.PNG', width: 1200, height: 630 }],
   },
