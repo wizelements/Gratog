@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderRequestMessage from '@/components/checkout/OrderRequestMessage';
@@ -71,6 +71,31 @@ function Form() {
   const [error,setError]=useState('');
   const [result,setResult]=useState<any>(null);
   const attempt=useRef<string|null>(null);
+  const [uncertain,setUncertain]=useState(false);
+  const [hydrated,setHydrated]=useState(false);
+  const recoveryKey='tog:pending:v1:'+initialSlug+':'+initialRequestFulfillment(query.get('fulfillment'));
+  // Only the random attempt ID, standard basket and service survive a reload.
+  // Never store contact information, an address, consent or a receipt here.
+  useEffect(()=>{
+    try{
+      const pending=JSON.parse(sessionStorage.getItem(recoveryKey)||'null');
+      if(pending && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(pending.id) &&
+        ['pickup','delivery','shipping'].includes(pending.method) && pending.quantities &&
+        Object.entries(pending.quantities).every(([key,n])=>MENU.some(item=>key===item.slug)&&
+          typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=32)){
+        attempt.current=pending.id;
+        setQuantities(pending.quantities);
+        setMethod(pending.method);
+        setUncertain(true);
+      }
+    }catch{/* Storage can be disabled. Keep the in-memory attempt. */}
+    setHydrated(true);
+  },[recoveryKey]);
+  function clearAttempt(){
+    attempt.current=null;
+    setUncertain(false);
+    try{sessionStorage.removeItem(recoveryKey);}catch{/* No persisted copy. */}
+  }
   const inFlight=useRef(false);
   const items=useMemo(()=>MENU.filter(item=>Number(quantities[item.slug]||0)>0)
     .map(item=>({...item,quantity:quantities[item.slug]})),[quantities]);
@@ -78,16 +103,17 @@ function Form() {
   const emailOk=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const quantitiesValid=Object.values(quantities).every(q=>Number.isSafeInteger(q)&&q>=0&&q<=32)
     && items.reduce((sum,item)=>sum+item.quantity,0)<=96;
-  const ready=quantitiesValid&&consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
+  const ready=hydrated&&quantitiesValid&&consent&&!busy&&items.length>0&&name.trim()&&emailOk&&
     (method==='pickup'?Boolean(date):
       Boolean(address.street&&address.city&&address.zip&&(method==='shipping'||window)));
   async function send(event:FormEvent) {
     event.preventDefault();
     if (!ready||inFlight.current) return;
     inFlight.current=true;setBusy(true);setError('');
-    const requestId=attempt.current||crypto.randomUUID();
-    attempt.current=requestId;
     try {
+      const requestId=attempt.current||crypto.randomUUID();
+      attempt.current=requestId;
+      try{sessionStorage.setItem(recoveryKey,JSON.stringify({id:requestId,quantities,method}));}catch{/* Retry in this tab. */}
       const response=await fetch('/api/order-requests',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
@@ -105,12 +131,14 @@ function Form() {
         }),
       });
       const payload=await response.json().catch(()=>({}));
+      if(response.status===422&&!uncertain)clearAttempt();
       if(!response.ok||!payload.success)throw new Error(payload.error||'We couldn’t send your order details right now. Please try again.');
       if(!/^nonmarket_order_request_[a-f0-9]{64}$/.test(payload.requestId)||payload.paymentStatus!=='not_charged'||
         !Array.isArray(payload.items)||payload.merchandiseTotalCents!==Math.round(estimated*100))
         throw new Error('We could not verify your receipt. Retry the same details or contact us.');
+      clearAttempt();
       setResult(payload);
-    } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
+    } catch(e) {setUncertain(Boolean(attempt.current));setError(e instanceof Error&&e.name!=='TypeError'?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
   }
   if(!ambiguous && !carriesSize && !carriesPrice && marketInquiryOnly(initialSlug)) {
@@ -156,6 +184,7 @@ function Form() {
           </p>}
       <ul className="space-y-1 text-sm">{result.items?.map((item:{slug:string;name:string;size?:string;quantity:number;unitPriceCents:number})=>
         <li key={item.slug}>{item.quantity} × {item.name}{item.size && item.size!=='Regular'?' · '+item.size:''} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
+      <p>Items subtotal: ${(result.merchandiseTotalCents/100).toFixed(2)} before tax or fees.</p>
       <Link href="/weekly-menu" className="block font-semibold underline">Check the current menu for another request</Link>
       <ReceiptStatus id={result.requestId} email={email}/>
       <OrderRequestMessage requestId={result.requestId} email={email} />
@@ -164,7 +193,7 @@ function Form() {
     </section>;
   }
   return <main className="min-h-screen bg-[#faf8f2] px-4 py-8 text-stone-950">
-    <form onSubmit={send} onChange={()=>{attempt.current=null;}} className="mx-auto max-w-2xl space-y-7">
+    <form onSubmit={send} className="mx-auto max-w-2xl space-y-7">
       <header>
         <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>
         <h1 className="mt-2 text-3xl font-bold">Start your order</h1>
@@ -174,6 +203,12 @@ function Form() {
           Picking up at Serenbe? See the <Link href="/preorder" className="font-semibold underline">market menu</Link>.
         </p>
       </header>
+      {uncertain&&<aside role="status" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">
+        <strong>We couldn’t confirm the last request.</strong>
+        <p>Use the same email and details to retry safely. If you changed anything, check with us first. Starting over won’t cancel a saved request.</p>
+        <Link className="mr-4 inline-block py-3 font-semibold underline" href="/contact#send-message">Contact us</Link>
+        <button type="button" disabled={busy} className="py-3 font-semibold underline" onClick={()=>{clearAttempt();setConsent(false);setError('');}}>Start a separate request</button>
+      </aside>}
       {MARKET.length>0&&<details className="rounded-xl border border-emerald-200 bg-white p-4">
         <summary className="cursor-pointer font-semibold text-emerald-900">Looking for a market lemonade?</summary>
         <p className="my-2 text-sm">Check the market and ask about availability before planning your pickup.</p>
@@ -182,20 +217,20 @@ function Form() {
         </li>)}</ul>
       </details>}
       <p className="text-sm">Need another size? <Link className="font-semibold underline" href={sizeInquiryHref(items.length===1?items[0].slug:requested,null,null,null,method)}>Ask about sizes and pricing</Link>.</p>
-      <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
+      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">1. What would you like?</legend>
         <div className="space-y-4">
           {MENU.map(item=><label key={item.slug} className="flex items-center justify-between gap-4 border-b border-stone-100 pb-3">
             <span className="text-sm"><strong>{item.name}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
             <input aria-label={`Quantity of ${item.name}`} type="number" inputMode="numeric"
               min={0} max={32} step={1} value={quantities[item.slug]||0}
-              onChange={e=>{const value=Number(e.currentTarget.value);setQuantities(q=>({...q,[item.slug]:value}));attempt.current=null;}}
+              onChange={e=>{const value=Number(e.currentTarget.value);setQuantities(q=>({...q,[item.slug]:value}));}}
               className="w-20 rounded-lg border border-stone-300 px-2 py-2 text-center" />
           </label>)}
         </div>
         {!quantitiesValid?<p role="alert" className="mt-3 text-sm text-red-800">Enter whole quantities from 0 to 32 per item, up to 96 in total.</p>:<p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">Items subtotal: ${estimated.toFixed(2)} (before tax or delivery fees)</p>}
       </fieldset>
-      <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
+      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">2. Your details</legend>
         <div className="space-y-3">
           <label className="block text-sm font-semibold">Name<input required value={name} onChange={e=>setName(e.target.value)} className={inputClass}/></label>
@@ -204,9 +239,9 @@ function Form() {
           <label className="block text-sm font-semibold">Phone (optional)<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} className={inputClass}/></label>
         </div>
       </fieldset>
-      <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
+      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">3. Pickup or delivery?</legend>
-        <select aria-label="Requested service" value={method} onChange={e=>{setMethod(e.target.value as Method);attempt.current=null;}} className={inputClass}>
+        <select aria-label="Requested service" value={method} onChange={e=>{setMethod(e.target.value as Method);}} className={inputClass}>
           <option value="pickup">Ask about Browns Mill pickup — Monday, 12–5 PM</option>
           <option value="delivery">Ask about local delivery in Georgia</option>
           <option value="shipping">Ask about shipping within Georgia</option>
@@ -226,7 +261,7 @@ function Form() {
             </div>}
       </fieldset>
       <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
-        <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
+        <input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>
         <span><strong>I understand my order isn’t confirmed yet.</strong>
         {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
       </label>
@@ -239,6 +274,11 @@ function Form() {
   </main>;
 }
 
+function RequestByLink(){
+  const query=useSearchParams();
+  return <Form key={query.toString()}/>;
+}
+
 export default function OrderRequestPage() {
-  return <Suspense fallback={<main className="p-8 text-center">Loading order request…</main>}><Form/></Suspense>;
+  return <Suspense fallback={<main className="p-8 text-center">Loading order request…</main>}><RequestByLink/></Suspense>;
 }

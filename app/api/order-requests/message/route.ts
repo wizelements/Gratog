@@ -52,7 +52,11 @@ export async function POST(request: NextRequest) {
       { projection: { _id: 1, customer: 1, customerMessages: 1 } });
     if (!record) return fail('REQUEST_NOT_FOUND', 'The request and email could not be matched.', 404);
     const existingMessages = Array.isArray(record.customerMessages) ? record.customerMessages : [];
-    if (existingMessages.some((entry: any) => entry.messageId === messageId)) {
+    const previous=existingMessages.find((entry: any) => entry.messageId === messageId);
+    if (previous) {
+      if (previous.message !== message) {
+        return fail('MESSAGE_CONFLICT', 'This note changed. Check the original before sending another.', 409);
+      }
       return NextResponse.json({ success: true, status: 'saved', messageId,
         delivery: 'merchant_inbox', squareSmsSent: false, duplicate: true }, { headers: HEADERS });
     }
@@ -76,8 +80,9 @@ export async function POST(request: NextRequest) {
     if (updated.modifiedCount !== 1) {
       const reloaded = await orders.findOne({ _id: requestId, 'customer.email': email },
         { projection: { customerMessages: 1 } });
-      if (Array.isArray(reloaded?.customerMessages) &&
-          reloaded.customerMessages.some((entry: any) => entry.messageId === messageId)) {
+      const concurrent=Array.isArray(reloaded?.customerMessages) &&
+        reloaded.customerMessages.find((entry: any) => entry.messageId === messageId);
+      if (concurrent && concurrent.message === message) {
         return NextResponse.json({ success: true, status: 'saved', messageId,
           delivery: 'merchant_inbox', squareSmsSent: false, duplicate: true }, { headers: HEADERS });
       }

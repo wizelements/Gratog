@@ -19,7 +19,12 @@ if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONME
 }
 const browser=await chromium.launch({channel:'chrome'});
 async function check(page) {
-  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),{timeout:5000}).toBe(true).catch(async err=>{
+    console.error('Overflow',await page.evaluate(()=>[location.pathname,innerWidth,document.documentElement.scrollWidth,
+      ...[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1)
+      .slice(0,8).map(el=>[el.tagName,el.getAttribute('class')?.slice(0,75),Math.round(el.getBoundingClientRect().right)])]));
+    throw err;
+  });
 }
 async function go(page,path) {
   const response=await page.goto(origin+path,{waitUntil:'domcontentloaded',timeout:90000});
@@ -151,10 +156,41 @@ try {
     await expect(send).toBeDisabled();
     await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
+    let interrupted;
+    if(width===390){
+      await page.route(origin+'/api/order-requests',async route=>{
+        const response=await route.fetch();
+        assert.equal(response.status(),201);
+        interrupted=await response.json();
+        await route.abort('connectionreset');
+      },{times:1});
+      await position(page,send);
+      await send.click();
+      await expect(form.getByText('We couldn’t confirm the last request.')).toBeVisible();
+      await expect(form.getByLabel('Email',{exact:true})).toHaveValue(email);
+      const pending=await page.evaluate(()=>Object.entries(sessionStorage).filter(([k])=>k.startsWith('tog:pending:')));
+      assert.equal(pending.length,1);
+      assert.equal(JSON.stringify(pending).includes(email),false);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(qty).toHaveValue('2');
+      await expect(form.getByLabel('Email',{exact:true})).toHaveValue('');
+      await expect(form.getByRole('checkbox')).not.toBeChecked();
+      for(const [label,value] of [['Name','Browser Fixture'],['Email',email],['Street address','123 Example Street'],
+        ['City','Atlanta'],['ZIP code','30315'],['Requested delivery window','12-15']]){
+        await form.getByLabel(label,{exact:true}).fill(value);
+      }
+      await position(page,form.getByRole('checkbox'));
+      await form.getByRole('checkbox').check();
+    }
     const posted=page.waitForRequest(r=>r.url()===origin+'/api/order-requests' && r.method()==='POST');
     const saved=await submit(page,send,'/api/order-requests');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
+    if(width===390){
+      assert.equal(saved.requestId,interrupted.requestId);
+      assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).some(k=>k.startsWith('tog:pending:'))),false);
+      console.log('PASS interrupted response, private reload and same reference');
+    }
     assert.equal(saved.paymentStatus,'not_charged');
     assert.equal(saved.merchandiseTotalCents,1599*units);
     const receiptButton=page.getByRole('button',{name:'Check status and quote'});
@@ -280,6 +316,14 @@ try {
     await go(screen,'/weekly-menu');
     await expect(screen.getByRole('link',{name:/Ask about Gracious Roots/}).first()).toBeVisible();
     await check(screen);
+    if(width===768){
+      const menu=screen.getByRole('button',{name:'Open menu',exact:true});
+      await menu.click();
+      await expect(screen.getByRole('navigation',{name:'Mobile navigation'})).toBeVisible();
+      await check(screen);
+      await screen.keyboard.press('Escape');
+      await expect(menu).toBeFocused();
+    }
     await go(screen,'/order-request?product=herbal-vibe&fulfillment=delivery');
     await expect(screen.getByLabel('Quantity of Herbal Vibe')).toHaveValue('1');
     await check(screen);
