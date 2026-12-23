@@ -65,7 +65,8 @@ export default function ContactPage() {
       setFormData((current) => ({
         ...current,
         subject: current.subject || 'Question about market availability',
-        message: current.message || ((params.has('size') || params.has('seenCents')) ? sizeInquiryText(params, name, market?.name) : marketContactMessage(name, market?.name)),
+        message: current.message || (((params.has('size') || params.has('seenCents')) ? sizeInquiryText(params, name, market?.name) : marketContactMessage(name, market?.name)) +
+          (market?.id === 'serenbe' ? ' Which date and meeting point should I use for pickup during market hours?' : '')),
       }));
     }
   }, []);

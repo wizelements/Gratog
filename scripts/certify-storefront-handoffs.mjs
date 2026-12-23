@@ -54,6 +54,7 @@ try {
     await page.route(weeklyUrl,r=>r.fulfill({json:{success:true,menu:null}}));
     await go(page,'/weekly-menu');
     await expect(page.getByRole('heading',{name:'Market favorites',exact:true})).toBeVisible();
+    await expect(page.getByText(/Serenbe pickup is during market hours/).first()).toBeVisible();
     const favorite=page.getByRole('link',{name:'Ask about Gracious Roots',exact:true});
     await expect(favorite).toHaveAttribute('href','/contact?request=market-preorder&product=gracious-roots&market=serenbe&seenCents=1199#send-message');
     await check(page);
@@ -89,7 +90,11 @@ try {
     await go(page,'/preorder?product=gracious-roots&marketId=serenbe');
     const feed=await observed;
     assert.equal(feed.status(),200);
-    assert.ok((await feed.json()).markets.some(m=>m.id==='serenbe' && m.isActive===true));
+    const serenbe=(await feed.json()).markets.find(m=>m.id==='serenbe' && m.isActive===true);
+    assert.equal(serenbe.pickupStatus,'inquiry_only');
+    assert.equal(serenbe.mapsUrl,'');
+    assert.equal(serenbe.hours,'09:00-12:00');
+    await expect(marketPage).toContainText('Pickup during market hours');
     await expect(marketPage.getByRole('heading',{name:'Serenbe Farmers Market',exact:true})).toBeVisible({timeout:45000});
     await expect(marketPage).toContainText('No products are available to reserve online right now.');
     await expect(emptyLink).toHaveAttribute('href',marketQuestion,{timeout:45000});
@@ -190,6 +195,7 @@ try {
     await page.waitForURL(url=>url.origin===origin&&url.pathname==='/contact',{timeout:60000});
     const inquiry=page.locator('#send-message');
     await expect(inquiry.locator('[name=message]')).toHaveValue(/64 oz Kissed by Gods at Serenbe Farmers Market.*\$47\.96/,{timeout:45000});
+    await expect(inquiry.locator('[name=message]')).toHaveValue(/pickup during market hours/);
     await inquiry.locator('[name=name]').fill('Browser Fixture');
     await inquiry.locator('[name=email]').fill(email);
     const ack=await submit(page,inquiry.getByRole('button',{name:'Send message'}),'/api/contact');

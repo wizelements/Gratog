@@ -1,3 +1,4 @@
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import Link from 'next/link';
 import FlavorFinder from '@/components/market/FlavorFinder';
 import { notFound } from 'next/navigation';
@@ -52,7 +53,7 @@ export default async function MarketQrPage({ params }: PageProps) {
           <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Explore our market favorites</h1>
           <h2 className="mt-5 text-xl font-semibold text-white">{market.name}</h2>
           <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-50">
-            Browse ingredients and prices here. Before you travel, ask us to confirm the date, location and what’s available.
+            Browse ingredients and prices here. {market.id==='serenbe'?SERENBE_PICKUP:'Ask us to confirm the date, location and availability.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <a href="#bottled-menu" className="rounded-full bg-white px-5 py-3 text-sm font-bold text-emerald-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">See bottled menu</a>

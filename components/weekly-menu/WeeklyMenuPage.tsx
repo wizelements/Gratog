@@ -1,5 +1,6 @@
 'use client';
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { publishedSelection } from '@/lib/menus/public-selection';
@@ -76,7 +77,7 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
               {selection ? 'This week’s market menu' : 'Ask about this week’s flavors'}
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90 sm:text-xl">
-              We’ll confirm availability, price and pickup details. Sending a question won’t reserve a bottle or charge you.
+              {market==='serenbe'?SERENBE_PICKUP:'We’ll confirm your pickup details.'} Ask us about price and availability. Sending a question won’t reserve a bottle or charge you.
             </p>
             <div className="mt-8 grid gap-3 sm:flex sm:flex-wrap">
               <Button asChild className="h-14 rounded-full bg-white px-8 text-base font-bold text-emerald-950 hover:bg-emerald-50">
@@ -189,7 +190,7 @@ export default function WeeklyMenuPage({ markets: allMarkets, weeklyProducts: fa
                     <p className="font-semibold text-stone-950">{market.name}</p>
                     <p className="text-sm text-stone-600">
                       <Clock className="mr-1 inline h-4 w-4 text-emerald-700" aria-hidden="true" />
-                      Confirm date and location
+                      {market.id==='serenbe'?'During market hours':'Confirm date and location'}
                     </p>
                   </div>
                   <Button asChild variant="outline" size="sm" className="rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">

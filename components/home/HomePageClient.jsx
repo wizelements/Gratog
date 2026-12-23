@@ -1,5 +1,6 @@
 'use client';
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { useMemo } from 'react';
 import Link from 'next/link';
 import {
@@ -227,14 +228,14 @@ export default function HomePageClient({
                   <div>
                     <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">By confirmation</p>
                     <h3 className="mt-2 text-2xl font-semibold">{market.name}</h3>
-                    <p className="mt-2 text-sm leading-6 text-stone-600">Ask us for the next pickup date, time and meeting point.</p>
+                    <p className="mt-2 text-sm leading-6 text-stone-600">{market.id==='serenbe'?SERENBE_PICKUP:'Ask us for the next pickup date, time and meeting point.'}</p>
                   </div>
                   <Store className="h-8 w-8 text-emerald-700" aria-hidden="true" />
                 </div>
                 <div className="mt-5 grid gap-3 text-sm text-stone-700 sm:grid-cols-2">
                   <p className="rounded-2xl bg-stone-50 p-3">
                     <Clock className="mr-2 inline h-4 w-4 text-emerald-700" aria-hidden="true" />
-                    Confirm time
+                    {market.id==='serenbe'?'During market hours':'Confirm time'}
                   </p>
                   <p className="rounded-2xl bg-stone-50 p-3">
                     <MapPin className="mr-2 inline h-4 w-4 text-emerald-700" aria-hidden="true" />

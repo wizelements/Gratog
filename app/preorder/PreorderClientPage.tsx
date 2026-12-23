@@ -1,6 +1,7 @@
 'use client';
 
 
+import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { 
@@ -678,9 +679,9 @@ function PreorderPageContent() {
             <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <Check className="w-10 h-10 text-emerald-600" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">{paymentUrl ? 'Preorder Reserved' : 'Complete Your Preorder Payment'}</h1>
+            <h1 className="text-2xl font-bold text-gray-900">{paymentUrl ? 'Payment pending' : 'Check your request status'}</h1>
             <p className="text-gray-600 mt-2">
-              {paymentUrl ? 'Complete secure payment to confirm your market pickup.' : 'Complete secure Square payment to confirm your preorder.'}
+              {paymentUrl ? 'Complete secure payment to confirm your market pickup.' : 'We have not confirmed a paid reservation. Please check your status before traveling.'}
             </p>
           </div>
 
@@ -714,7 +715,7 @@ function PreorderPageContent() {
                   <strong>What's next?</strong><br />
                   {paymentUrl
                     ? 'Use the secure Square checkout link below. Your preorder is not confirmed until payment is completed.'
-                    : "Arrive at the market and look for the Taste of Gratitude booth. Give us your name or waitlist number. Complete online payment to reserve your items."}
+                    : "Contact us with your reference before traveling. Serenbe pickup takes place during market hours on confirmed dates."}
                 </p>
               </div>
 
@@ -803,7 +804,7 @@ function PreorderPageContent() {
                     <span className="text-3xl">{market.emoji}</span>
                     <div className="flex-1">
                       <h3 className="font-semibold text-gray-900">{market.name}</h3>
-                      <p className="text-sm text-gray-500">Ask us for the next date and meeting point</p>
+                      <p className="text-sm text-gray-500">{market.id==='serenbe'?SERENBE_PICKUP:'Ask us for the next date and meeting point'}</p>
                     </div>
                     <ChevronRight className="w-5 h-5 text-gray-400" />
                   </div>
@@ -847,7 +848,7 @@ function PreorderPageContent() {
             
             <div className="flex-1 min-w-0">
               <h1 className="font-semibold text-gray-900 truncate">{selectedMarket?.name}</h1>
-              <p className="text-xs text-gray-500">Confirm pickup details before traveling</p>
+              <p className="text-xs text-gray-500">{selectedMarket?.id==='serenbe'?'Pickup during market hours':'Confirm pickup details before traveling'}</p>
             </div>
             
             {cartItemCount > 0 && (
@@ -894,7 +895,7 @@ function PreorderPageContent() {
                 ${PREORDER_MINIMUM} reservation minimum • secure Square payment
               </p>
               <p className="mt-1 text-sm font-medium text-emerald-700">
-                Confirm the pickup date and location with us before traveling.
+                {selectedMarket.id==='serenbe'?SERENBE_PICKUP:'Confirm the pickup date and location with us before traveling.'}
               </p>
               {cartItemCount > 0 && (
                 <div className="mt-3">
@@ -1054,7 +1055,7 @@ function PreorderPageContent() {
               <span className="text-3xl">{selectedMarket?.emoji}</span>
               <div>
                 <h3 className="font-semibold text-gray-900">{selectedMarket?.name}</h3>
-                <p className="text-sm text-gray-600">Confirm pickup details before traveling</p>
+                <p className="text-sm text-gray-600">{selectedMarket?.id==='serenbe'?'Pickup during market hours':'Confirm pickup details before traveling'}</p>
               </div>
             </div>
           </CardContent>
