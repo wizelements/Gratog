@@ -1,5 +1,6 @@
 // Exercise only the existing job's disposable loopback server, without credentials.
 // The production database and provider code are untouched.
+import { MongoClient } from 'mongodb';
 import { chromium, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -13,6 +14,8 @@ if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONME
    env.MONGO_URL!==env.MONGODB_URI || forbidden.some(key=>env[key]) || !env.GITHUB_ACTIONS) {
   throw Error('Isolated CI loopback required');
 }
+const mongo=new MongoClient(env.MONGODB_URI,{serverSelectionTimeoutMS:10000});
+const orders=mongo.db().collection('nonmarket_order_requests');
 const browser=await chromium.launch({channel:'chrome'});
 async function check(page) {
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
@@ -91,7 +94,82 @@ try {
     await expect(send).toBeDisabled();
     await form.getByLabel('Email',{exact:true}).fill(email);
     await expect(send).toBeEnabled();
+    const zip=form.getByLabel('ZIP code',{exact:true});
+    await zip.fill('10001');
+    await expect(send).toBeDisabled();
+    await expect(form.locator('#destination-error')).toContainText('Georgia');
+    await zip.fill('30315');
+    await expect(send).toBeEnabled();
+
+    await qty.fill('1.5');
+    await expect(send).toBeDisabled();
+    await expect(form.getByText(/Enter whole quantities/)).toBeVisible();
+    await qty.fill('1');
+    await form.locator('select').selectOption('pickup');
+    await form.locator('input[type=date]').fill('2020-01-07');
+    await expect(form.getByText(/Choose an upcoming Monday/)).toBeVisible();
+    await expect(send).toBeDisabled();
+    await form.locator('select').selectOption('delivery');
+    await expect(send).toBeEnabled();
+    if(width===1365){
+      const endpoint=origin+'/api/order-requests';
+      await page.route(endpoint,route=>route.fulfill({status:503,json:{success:false,error:'Temporarily unavailable'}}),{times:1});
+      await position(page,send);
+      await send.click();
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      await expect(form.getByLabel('Email',{exact:true})).toHaveValue(email);
+      await expect(form.getByLabel('Street address',{exact:true})).toHaveValue('123 Example Street');
+      assert.equal(await orders.countDocuments({'customer.email':email}),0);
+      console.log('PASS failed response preserved draft and no database record');
+    }
+    // Lose a committed response at phone width and retry after a reload.
+    let original;
+    if(width===390){
+      const endpoint=origin+'/api/order-requests';
+      let posts=0;
+      await page.route(endpoint,async route=>{
+        posts++;
+        const committed=await route.fetch({maxRedirects:0});
+        original=await committed.json();
+        original.httpStatus=committed.status();
+        await route.abort('connectionreset');
+      });
+      await position(page,send);
+      await send.evaluate(button=>{button.click();button.click()});
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      assert.equal(posts,1);
+      assert.equal(original.httpStatus,201);
+      assert.equal(original.emailStatus,'unavailable');
+      await page.unroute(endpoint);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(form.getByText(/couldn’t confirm the last request/)).toBeVisible();
+      await expect(qty).toHaveValue('1');
+      await expect(form.locator('select')).toHaveValue('delivery');
+      await expect(form.getByRole('checkbox')).not.toBeChecked();
+      for(const [label,value] of [['Name','Browser Fixture'],['Email',email],['Street address','123 Example Street'],
+        ['City','Atlanta'],['ZIP code','30315'],['Requested delivery window','12-15']]){
+        const input=form.getByLabel(label,{exact:true});
+        await expect(input).toHaveValue('');
+        await input.fill(value);
+      }
+      await position(page,form.getByRole('checkbox'));
+      await form.getByRole('checkbox').check();
+      await expect(send).toBeEnabled();
+    }
     const saved=await submit(page,send,'/api/order-requests');
+    if(original){
+      assert.equal(saved.requestId,original.requestId);
+      console.log('PASS double submit and reload after losing the committed response returned the same receipt');
+    }
+    const records=await orders.find({'customer.email':email}).toArray();
+    assert.equal(records.length,1);
+    assert.equal(records[0]._id,saved.requestId);
+    assert.equal(records[0].paymentStatus,'not_charged');
+    assert.equal(records[0].capacityReserved,false);
+    assert.equal(records[0].merchandiseTotalCents,1599);
+    assert.equal(records[0].squarePaymentId,null);
+    assert.equal(records[0].squareOrderId,null);
+    console.log('PASS independent database check',width,'exactly one uncharged record without hold');
     await page.getByRole('heading',{name:'We have your order details'}).waitFor();
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
     assert.equal(saved.paymentStatus,'not_charged');
@@ -127,4 +205,4 @@ try {
     console.log('PASS storefront loopback',width,'delivery $15.99, return link, conflicting size, 64 oz Serenbe $47.96, two receipts');
     await context.close();
   }
-} finally {await browser.close();}
+} finally {await browser.close();await mongo.close();}
