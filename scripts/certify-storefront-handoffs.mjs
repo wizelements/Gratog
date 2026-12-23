@@ -142,6 +142,10 @@ try {
     await page.unroute(catalogUrl);
     await page.evaluate(()=>sessionStorage.removeItem('tog-preorder-cart-v1'));
     console.log('QA viewport',width,'checking unsupported sizes and fulfillment');
+    await go(page,'/preorder-request?product=herbal-vibe&marketLocationId=serenbe&variantLabel=64oz');
+    const legacyInquiry=page.getByRole('link',{name:'Ask us about availability',exact:true});
+    await expect(legacyInquiry).toHaveAttribute('href','/contact?request=market-preorder&product=herbal-vibe&market=serenbe&size=64oz#send-message');
+    await expect(page.getByRole('button',{name:/Send my order details/})).toHaveCount(0);
     await go(page,'/order-request?product=kissed-by-gods&size=16oz&variationId=VSZHBA37GKBBUNT5ESKGGBW2');
     await expect(page.getByText(/incomplete or conflicting details/)).toBeVisible();
     await expect(page.getByRole('button',{name:/Send my order details/})).toHaveCount(0);
