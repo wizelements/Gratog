@@ -315,6 +315,7 @@ try {
     await screen.setViewportSize({width,height});
     await go(screen,'/weekly-menu');
     await expect(screen.getByRole('link',{name:/Ask about Gracious Roots/}).first()).toBeVisible();
+    await expect(screen.locator('header button[aria-controls="mobile-menu"]')).toBeEnabled();
     await check(screen);
     if(width===768){
       const menu=screen.getByRole('button',{name:'Open menu',exact:true});
@@ -323,6 +324,8 @@ try {
       await check(screen);
       await screen.keyboard.press('Escape');
       await expect(menu).toBeFocused();
+      await expect(screen.getByRole('navigation',{name:'Mobile navigation'})).toHaveCount(0);
+      console.log('PASS tablet menu open, Escape and focus restoration');
     }
     await go(screen,'/order-request?product=herbal-vibe&fulfillment=delivery');
     await expect(screen.getByLabel('Quantity of Herbal Vibe')).toHaveValue('1');

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu, X, ShoppingBag, User, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePathname } from 'next/navigation';
@@ -11,6 +11,8 @@ import CartBadge from '@/components/CartBadge';
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const toggle = useRef(null);
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => { setInteractive(true); }, []);
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
 
@@ -121,6 +123,7 @@ export default function Header() {
           className="xl:hidden h-11 w-11 hover:bg-emerald-700/10"
           onClick={() => setIsMenuOpen(!isMenuOpen)}
           aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+          disabled={!interactive}
           ref={toggle}
           aria-expanded={isMenuOpen}
           aria-controls="mobile-menu"
