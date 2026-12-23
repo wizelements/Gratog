@@ -75,7 +75,7 @@ try {
     console.log('QA viewport',width,'testing empty and explicitly published weeks');
     await go(page,'/weekly-menu');
     await page.getByRole('heading',{name:'The weekly menu is being confirmed'}).waitFor();
-    await expect(page.getByRole('link',{name:'Ask about market availability'})).toHaveAttribute('href','/contact?request=market-preorder#send-message');
+    await expect(page.getByRole('link',{name:'Ask about market availability'})).toHaveAttribute('href','/contact?request=market-preorder&market=serenbe#send-message');
     await check(page);
     menu=await changeWeeklyPublication(db,menu.id,menu.updatedAt,'publish',products,'disposable-operator');
     await page.reload({waitUntil:'domcontentloaded'});
