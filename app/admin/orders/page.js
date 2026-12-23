@@ -51,6 +51,13 @@ function needsFulfillmentReview(order) {
   return true;
 }
 
+function availableStep(order) {
+  const {fulfillmentType}=order;
+  if (!['pickup', 'delivery'].includes(fulfillmentType)) return null;
+  if (needsFulfillmentReview(order)||!recordedPaid(order)) return null;
+  return order.nextStatus || null;
+}
+
 export default function OrdersPage() {
   const [page,setPage]=useState(1);
   const [paging,setPaging]=useState(null);
@@ -132,7 +139,7 @@ export default function OrdersPage() {
   };
 
   const updateOrderStatus = async order => {
-    if(!order.nextStatus||updatingStatus||issue)return;
+    if(!availableStep(order)||updatingStatus||issue)return;
     if(!confirm('Record '+order.nextStatus.replaceAll('_',' ')+' for this order?'))return;
     setUpdatingStatus(true);
     try{
@@ -370,7 +377,7 @@ export default function OrdersPage() {
           </Card>
         ) : (
           filteredOrders.map(order => {
-            const nextStatus = needsFulfillmentReview(order) ? null : order.nextStatus;
+            const nextStatus = availableStep(order);
             
             return (
               <Card key={order._id} className="hover:shadow-md transition-shadow">

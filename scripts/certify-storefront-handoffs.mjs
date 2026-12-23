@@ -266,4 +266,24 @@ try {
     console.log('PASS storefront loopback',width,'request replay, two receipts, guide and quiz outage');
     await context.close();
   }
+  const guest=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'});
+  await guest.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  for (const path of ['/api/admin/orders','/api/admin/customers','/api/admin/nonmarket-order-requests',
+    '/api/admin/preorder-waitlist?list=box','/api/errors/list']){
+    const denied=await guest.request.get(origin+path,{maxRedirects:0,timeout:60000});
+    assert.equal(denied.status(),401,'Guest must be denied '+path);
+  }
+  console.log('PASS five guest access denials');
+  const screen=await guest.newPage();
+  for(const [width,height] of [[320,700],[390,844],[768,1024],[1365,768],[1680,1050]]){
+    await screen.setViewportSize({width,height});
+    await go(screen,'/weekly-menu');
+    await expect(screen.getByRole('link',{name:/Ask about Gracious Roots/}).first()).toBeVisible();
+    await check(screen);
+    await go(screen,'/order-request?product=herbal-vibe&fulfillment=delivery');
+    await expect(screen.getByLabel('Quantity of Herbal Vibe')).toHaveValue('1');
+    await check(screen);
+    console.log('PASS weekly and delivery reflow with reduced motion',width);
+  }
+  await guest.close();
 } finally {await browser.close();}
