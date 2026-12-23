@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,8 @@ const INITIAL_ANSWERS = {
 };
 
 export default function QuizClient() {
+  const [interactive,setInteractive]=useState(false);
+  useEffect(()=>setInteractive(true),[]);
   const [answers, setAnswers] = useState(INITIAL_ANSWERS);
   const [customer, setCustomer] = useState({ name: '', email: '' });
   const [submitted, setSubmitted] = useState(false);
@@ -73,7 +75,7 @@ export default function QuizClient() {
       </section>
 
       <section className="container grid gap-8 py-10 lg:grid-cols-[1fr_0.9fr] lg:items-start lg:py-14">
-        <form onSubmit={handleSubmit} className="rounded-[2rem] border border-emerald-900/10 bg-white p-5 shadow-sm sm:p-7">
+        <form method="post" onSubmit={handleSubmit} className="rounded-[2rem] border border-emerald-900/10 bg-white p-5 shadow-sm sm:p-7">
           <div className="mb-6 flex items-center gap-3">
             <Sparkles className="h-6 w-6 text-emerald-700" aria-hidden="true" />
             <h2 className="text-2xl font-semibold text-stone-950">Your preferences</h2>
@@ -81,7 +83,7 @@ export default function QuizClient() {
 
           <div className="space-y-7">
             {QUIZ_QUESTIONS.map((question) => (
-              <fieldset disabled={loading} key={question.id}>
+              <fieldset disabled={!interactive || loading} key={question.id}>
                 <legend className="mb-3 font-semibold text-stone-950">{question.question}</legend>
                 <div className="flex flex-wrap gap-2">
                   {question.options.map((option) => (
@@ -106,15 +108,15 @@ export default function QuizClient() {
             <div className="rounded-2xl bg-emerald-50 p-4">
               <p className="font-semibold text-emerald-950">Save your results (optional)</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Input aria-label="Name (optional)" disabled={loading} value={customer.name} onChange={event => {setSubmitted(false);setCustomer({...customer,name:event.target.value});}} placeholder="Name (optional)" />
-                <Input aria-label="Email for saving results" disabled={loading} type="email" value={customer.email} onChange={event => {setSubmitted(false);setCustomer({...customer,email:event.target.value});}} placeholder="Email address" required />
+                <Input aria-label="Name (optional)" disabled={!interactive || loading} value={customer.name} onChange={event => {setSubmitted(false);setCustomer({...customer,name:event.target.value});}} placeholder="Name (optional)" />
+                <Input aria-label="Email for saving results" disabled={!interactive || loading} type="email" value={customer.email} onChange={event => {setSubmitted(false);setCustomer({...customer,email:event.target.value});}} placeholder="Email address" required />
               </div>
               <p className="mt-2 text-xs text-emerald-800">Your email is for saving these results. This does not sign you up for marketing.</p>
             </div>
           </div>
 
           {error && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
-          <Button type="submit" disabled={loading || !recommendation || submitted} className="mt-6 h-12 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
+          <Button type="submit" disabled={!interactive || loading || !recommendation || submitted} className="mt-6 h-12 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800">
             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             Save my results
           </Button>
@@ -139,7 +141,7 @@ export default function QuizClient() {
               <h3 className="mt-2 text-xl font-semibold text-stone-950">{recommendation.primary.name}</h3>
               <p className="mt-2 text-sm leading-6 text-stone-600">{recommendation.primary.shortDescription}</p>
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                {recommendation.primary.ingredients.slice(0, 4).map((tag) => <span key={tag} className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">{tag}</span>)}
+                {recommendation.primary.ingredients.map((tag) => <span key={tag} className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">{tag}</span>)}
               </div>
               <QuickAddButton product={primaryStorefront} selectedVariant={primaryStorefront.variations?.[0]} className="mt-4 h-11 w-full rounded-full bg-emerald-700 text-white hover:bg-emerald-800" />
             </div>

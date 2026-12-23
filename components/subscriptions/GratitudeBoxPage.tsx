@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 export default function GratitudeBoxPage(){
+  const [interactive,setInteractive]=useState(false);
+  useEffect(()=>setInteractive(true),[]);
   const [state,setState]=useState<'idle'|'busy'|'saved'|'error'>('idle');
   async function join(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
@@ -33,8 +35,8 @@ export default function GratitudeBoxPage(){
       </div>
       <div className="rounded-3xl bg-white p-6 shadow-sm sm:p-9">
         {state==='saved'?<p role="status">You’re on the waitlist. Nothing has been reserved or charged.</p>:
-          <form onSubmit={join}>
-            <fieldset disabled={state==='busy'} className="space-y-5">
+          <form method="post" onSubmit={join}>
+            <fieldset disabled={!interactive||state==='busy'} className="space-y-5">
               <label className="block">What would you like to try?
                 <select name="preference" className="mt-2 block min-h-12 w-full rounded-lg border p-3">
                   <option value="mixed">A little of everything</option><option value="drinks">Drinks</option>

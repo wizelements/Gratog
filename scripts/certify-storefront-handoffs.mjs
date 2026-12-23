@@ -50,7 +50,7 @@ async function submit(page,button,path) {
 }
 try {
   for(const width of [1365,390]) {
-    const context=await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
+    const context=await browser.newContext({viewport:{width,height:width===390?844:768},serviceWorkers:'block'});
     await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     const page=await context.newPage();
     page.on('pageerror', error => console.log('Browser error class',error.name));
@@ -216,9 +216,15 @@ try {
     await go(page,'/quiz');
     const save=page.getByRole('button',{name:'Save my results'});
     const address=page.getByLabel('Email for saving results');
+    const avoid=page.getByRole('button',{name:'ginger',exact:true});
+    await position(page,avoid);
+    await avoid.click();
+    await expect(avoid).toHaveAttribute('aria-pressed','true');
     await address.fill(email);
+    await expect(address).toHaveValue(email);
     await position(page,save);
-    await save.click();
+    const [failure]=await Promise.all([page.waitForResponse(r=>r.url()===origin+'/api/quiz'),save.click()]);
+    assert.equal(failure.status(),503);
     await expect(page.getByText(/could not confirm the save/)).toBeVisible();
     await expect(page.getByText(/Results saved/)).toHaveCount(0);
     await check(page);
