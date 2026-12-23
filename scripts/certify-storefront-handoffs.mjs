@@ -81,6 +81,21 @@ try {
     await expect(herb.getByRole('link',{name:/Request this item/})).toHaveAttribute('href','/order-request?product=herbal-vibe');
     await expect(herb.getByRole('button',{name:/add to cart/i})).toHaveCount(0);
     await check(page);
+    const search=page.getByRole('searchbox',{name:'Search products'});
+    await expect(search).toHaveValue('herbal');
+    await expect.poll(()=>herb.evaluate(node=>node.getBoundingClientRect().top)).toBeLessThan(width===390?1688:900);
+    await expect.poll(()=>search.evaluate(node=>node.getBoundingClientRect().top)).toBeLessThan(844);
+    await context.setOffline(true);
+    try{
+      await expect(page.getByText(/You’re offline/)).toBeVisible();
+      await search.fill('mint');
+      await expect(page.getByTestId('enhanced-product-card-supplemint')).toBeVisible();
+      await page.waitForURL(url=>url.searchParams.get('search')==='mint');
+      await search.fill('');
+      await page.waitForURL(url=>!url.searchParams.has('search'));
+    }finally{await context.setOffline(false);}
+    await expect(page.getByText(/You’re offline/)).toHaveCount(0);
+    console.log('PASS offline catalog search and reconnect',width);
     await go(page,'/catalog?category=gels');
     await expect(page.getByTestId('enhanced-product-card-soursop-chai-gel')).toContainText('$36.00');
     await go(page,'/product/herbal-vibe');

@@ -1,9 +1,8 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo, Suspense, startTransition, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'next/navigation';
-import { logger } from '@/lib/logger';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -14,7 +13,6 @@ import InfoBoardProductCard from '@/components/InfoBoardProductCard';
 import RetentionForm from '@/components/RetentionForm';
 
 import { Sparkles, Grid, List, Droplets, Heart, Award, Search, X, Info, SlidersHorizontal } from 'lucide-react';
-import { toast } from 'sonner';
 import AnalyticsSystem from '@/lib/analytics';
 import { track } from '@/utils/analytics';
 import Link from 'next/link';
@@ -78,6 +76,20 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
   const [categories, setCategories] = useState(initialCategories);
   const [loading, setLoading] = useState(initialProducts.length === 0);
   
+  const [offline,setOffline]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    const sync=()=>setOffline(!navigator.onLine);
+    sync();
+    window.addEventListener('online',sync);
+    window.addEventListener('offline',sync);
+    return ()=>{
+      window.removeEventListener('online',sync);
+      window.removeEventListener('offline',sync);
+    };
+  },[]);
+
   // Filter inputs (single source of truth)
   const [selectedCategory, setSelectedCategory] = useState(urlCategory || 'all');
   const [selectedHealthBenefit, setSelectedHealthBenefit] = useState('all');
@@ -104,54 +116,38 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
     setSelectedCategory(urlCategory || 'all');
   }, [urlCategory]);
 
-  // Fetch products once on mount with timeout
+  // Preserve a usable snapshot while offline. Only a failed load needs a retry.
   useEffect(() => {
-    if (initialProducts.length > 0) {
-      AnalyticsSystem.initPostHog();
+    AnalyticsSystem.initPostHog();
+    if(initialProducts.length){
+      setLoading(false);
+      setFailed(false);
       return;
     }
-
-    const fetchProducts = async () => {
-      try {
-        setLoading(true);
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000); // 8sec timeout
-        
-        const response = await fetch('/api/products', {
-          signal: controller.signal,
-          cache: 'no-store'
-        });
+    const controller=new AbortController();
+    let active=true;
+    const timeout=setTimeout(()=>controller.abort(),8000);
+    setLoading(true);
+    setFailed(false);
+    async function load(){
+      try{
+        const response=await fetch('/api/products',{signal:controller.signal,cache:'no-store'});
+        if(!response.ok)throw new Error('Catalog unavailable');
+        const data=await response.json();
+        if(!data.success||!Array.isArray(data.products))throw new Error('Incomplete catalog');
+        if(!active)return;
+        setProducts(sortProductsByImagePriority(data.products.map(enrichProductWithHealthBenefits)));
+        setCategories(data.categories||[]);
+      }catch{
+        if(active)setFailed(true);
+      }finally{
         clearTimeout(timeout);
-        const data = await response.json();
-        
-        if (data.success && data.products) {
-          const enrichedProducts = sortProductsByImagePriority(
-            data.products.map(enrichProductWithHealthBenefits)
-          );
-          startTransition(() => {
-            setProducts(enrichedProducts);
-            setCategories(data.categories || []);
-          });
-          logger.debug(`✅ Loaded ${enrichedProducts.length} products from ${data.source}`);
-        }
-      } catch (error) {
-        console.error('Failed to fetch products:', error);
-        // Don't show error toast on timeout - show empty state instead
-        if (error.name !== 'AbortError') {
-          toast.error('Failed to load products. Please refresh the page.');
-        }
-        startTransition(() => {
-          setProducts([]);
-          setCategories([]);
-        });
-      } finally {
-        setLoading(false);
+        if(active)setLoading(false);
       }
-    };
-    
-    fetchProducts();
-    AnalyticsSystem.initPostHog();
-  }, [initialProducts]);
+    }
+    void load();
+    return ()=>{active=false;clearTimeout(timeout);controller.abort();};
+  }, [initialProducts,retry]);
 
   // Derived: Health benefit counts (memoized)
   const healthBenefitCounts = useMemo(() => {
@@ -301,8 +297,10 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
       return;
     }
 
-    router.replace(nextQuery ? `/catalog?${nextQuery}` : '/catalog', { scroll: false });
-  }, [router, searchParams]);
+    // Search and categories only filter the in-memory list. Preserve the URL
+    // for Back without asking the server for another page on every edit.
+    window.history.replaceState(null, '', nextQuery ? `/catalog?${nextQuery}` : '/catalog');
+  }, [searchParams]);
 
   useEffect(() => {
     const legacySearch = searchParams?.get('q');
@@ -432,7 +430,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
       <section className="border-b border-emerald-900/10 bg-[#f6f2e8]">
         <div className="container flex flex-wrap items-center justify-between gap-4 py-5 sm:py-7">
           <div className="max-w-2xl">
-            <h1 className="font-serif text-3xl tracking-tight text-emerald-950 sm:text-4xl">{infoMode ? 'Flavor guide' : 'Request your favorites. No market visit needed.'}</h1>
+            <h1 className="font-serif text-3xl tracking-tight text-emerald-950 sm:text-4xl">{infoMode ? 'Flavor guide' : 'Find your flavor'}</h1>
             <p className="mt-2 text-sm text-stone-700">{infoMode ? 'Explore flavors and ingredients.' : 'Georgia only. Look for market pickup on individual items. We confirm availability and the total before payment.'}</p>
           </div>
           <div className="flex flex-wrap items-center gap-x-5 text-sm font-semibold text-emerald-900">
@@ -600,8 +598,15 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
             </div>
           </div>
 
+          {failed&&<div role="alert" className="mb-5 rounded-xl bg-amber-50 p-4 text-amber-950">
+            <p>We couldn’t load the catalog. Check your connection and try again.</p>
+            <button type="button" className="mt-2 min-h-11 rounded-full border px-4 font-semibold" onClick={()=>setRetry(n=>n+1)}>Retry catalog</button>
+          </div>}
+          {offline&&!failed&&!loading&&<p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-amber-950">
+            You’re offline. Search the items already loaded. Reconnect to check details or send a request.
+          </p>}
           {/* Results Counter */}
-          {!loading && (
+          {!loading && !failed && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
               <div className="text-sm text-emerald-700">
                 {recommendedIds ? (
@@ -626,7 +631,7 @@ function CatalogContent({ initialProducts = [], initialCategories = [] } = {}) {
           {loading && <SkeletonProductGrid count={6} />}
 
           {/* Products Grid */}
-          {!loading && (
+          {!loading && !failed && (
             <>
               <div className={`grid gap-8 ${
                 viewMode === 'grid' 

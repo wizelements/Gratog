@@ -47,7 +47,7 @@ export default function OrderRequestMessage({ requestId, email, onSaved }: Props
         Have a question about your order?
       </h3>
       <p className="mt-2 text-sm leading-6 text-stone-700">
-        Send a note to our team for another review. This withdraws any current quote
+        Your note goes to our team, not to your phone’s text messages. Sending it withdraws any current quote
         until we confirm availability and the total again. Your original items stay the same.
       </p>
       {saved ? (
