@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { RefreshCw, AlertTriangle, Clock, Globe, Monitor } from 'lucide-react';
 
 export default function ErrorsPage() {
+  const [issue,setIssue]=useState('');
   const [errors, setErrors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [lastRefresh, setLastRefresh] = useState(null);
@@ -16,23 +17,19 @@ export default function ErrorsPage() {
   const fetchErrors = async () => {
     setLoading(true);
     try {
-      // Get admin token from localStorage
-      // ISS-051 FIX: No hardcoded fallback — require real admin token
-      const token = localStorage.getItem('admin_token');
-      
-      const response = await fetch('/api/error-report', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        setErrors(data.errors || []);
-        setLastRefresh(new Date());
+      const response=await fetch('/api/errors/list?limit=50',{cache:'no-store',credentials:'same-origin'});
+      if([401,403].includes(response.status)){
+        setErrors([]);setLastRefresh(null);setIssue('Sign in with admin access.');return;
       }
+      const result=await response.json();
+      if(!response.ok||!result.success||!Array.isArray(result.data?.errors))throw new Error();
+      setErrors(result.data.errors.map((item,index)=>({
+        id:item.timestamp+'-'+index,name:item.category,receivedAt:item.timestamp,
+        message:item.message,source:item.source,
+      })));
+      setIssue('');setLastRefresh(new Date());
     } catch (error) {
-      console.error('Failed to fetch errors:', error);
+      setIssue('Reports unavailable. Previous results may be stale.');
     } finally {
       setLoading(false);
     }
@@ -68,7 +65,7 @@ export default function ErrorsPage() {
         <div>
           <h1 className="text-3xl font-bold">Client Error Reports</h1>
           <p className="text-gray-600 mt-1">
-            Real-time errors from user browsers
+            Latest 50 reports held by this server instance
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -84,7 +81,8 @@ export default function ErrorsPage() {
         </div>
       </div>
 
-      {errors.length === 0 && !loading && (
+      {issue&&<p role="alert">{issue}</p>}
+      {errors.length === 0 && !loading && !issue && (
         <Card>
           <CardContent className="py-12 text-center">
             <AlertTriangle className="h-12 w-12 text-gray-400 mx-auto mb-4" />

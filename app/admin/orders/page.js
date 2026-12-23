@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { ShoppingCart, Package, Truck, DollarSign, Phone, Mail, RefreshCw, ChevronDown, CheckCircle2, CloudDownload } from 'lucide-react';
 import { toast } from 'sonner';
+import { recordedPaid } from '@/lib/commerce/order-progress';
 import { adminFetch } from '@/lib/admin-fetch';
 
 const ORDER_STATUSES = [
@@ -30,7 +31,7 @@ const ORDER_STATUSES = [
 const PAYMENT_STATUSES = [
   { value: 'all_payments', label: 'All Payments', color: 'bg-gray-600' },
   { value: 'paid', label: 'Paid ✓', color: 'bg-green-600' },
-  { value: 'pending', label: 'Awaiting Payment ⚠', color: 'bg-red-600' },
+  { value: 'pending', label: 'Other payment states ⚠', color: 'bg-red-600' },
   { value: 'processing', label: 'Processing', color: 'bg-yellow-600' }
 ];
 
@@ -51,6 +52,9 @@ function needsFulfillmentReview(order) {
 }
 
 export default function OrdersPage() {
+  const [page,setPage]=useState(1);
+  const [paging,setPaging]=useState(null);
+  const [issue,setIssue]=useState('');
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,18 +69,20 @@ export default function OrdersPage() {
   const fetchOrders = useCallback(async (showRefresh = false) => {
     if (showRefresh) setRefreshing(true);
     try {
-      const response = await adminFetch('/api/admin/orders');
+      const response = await adminFetch('/api/admin/orders?page='+page,{cache:'no-store'});
+      if([401,403].includes(response.status)){setOrders([]);setPaging(null);setIssue('Sign in with order access.');return;}
       if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
       const data = await response.json();
-      setOrders(data.orders || []);
+      if(!data.success||!Array.isArray(data.orders)||!data.pagination)throw new Error();
+      setIssue('');setPaging(data.pagination);setOrders(data.orders);
     } catch (error) {
       logger.error('Admin', 'Failed to fetch orders', error);
-      toast.error('Failed to load orders');
+      setIssue('Orders unavailable. Previous results may be stale.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     fetchOrders();
@@ -125,43 +131,24 @@ export default function OrdersPage() {
     }
   };
 
-  const updateOrderStatus = async (orderId, newStatus) => {
+  const updateOrderStatus = async order => {
+    if(!order.nextStatus||updatingStatus||issue)return;
+    if(!confirm('Record '+order.nextStatus.replaceAll('_',' ')+' for this order?'))return;
     setUpdatingStatus(true);
-    try {
-      const response = await adminFetch('/api/admin/orders/update-status', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          orderId,
-          status: newStatus
-        })
-      });
-
-      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-      const data = await response.json();
-
-      if (data.success) {
-        toast.success(`Order status updated to ${newStatus.replace(/_/g, ' ')}`);
-        setOrders(prev => prev.map(order => 
-          order._id === orderId ? { ...order, status: newStatus } : order
-        ));
-        setSelectedOrder(null);
-      } else {
-        toast.error(data.error || 'Failed to update status');
-      }
-    } catch (error) {
-      logger.error('Admin', 'Failed to update order status', error);
-      toast.error('Failed to update order status');
-    } finally {
-      setUpdatingStatus(false);
-    }
+    try{
+      const response=await adminFetch('/api/admin/orders',{method:'PATCH',body:JSON.stringify({
+        orderIds:[order.id],status:order.nextStatus,expectedStatus:order.status,
+      })});
+      const data=await response.json();
+      if(!response.ok||data.modifiedCount!==1)throw new Error(data.error||'Update unconfirmed.');
+      toast.success('Order status saved.');
+      await fetchOrders(true);
+    }catch(error){toast.error(error.message||'Refresh to check this order.');}
+    finally{setUpdatingStatus(false);}
   };
 
   const getStatusBadge = (status) => {
-    const statusConfig = ORDER_STATUSES.find(s => s.value === status) || ORDER_STATUSES[0];
+    const statusConfig = ORDER_STATUSES.find(s => s.value === status) || {label:status||'Unknown',color:'bg-gray-700'};
     return (
       <Badge className={statusConfig.color}>
         {statusConfig.label}
@@ -169,32 +156,20 @@ export default function OrdersPage() {
     );
   };
 
-  const getNextStatus = (currentStatus, fulfillmentType) => {
-    if (!['pickup', 'delivery'].includes(fulfillmentType)) return null;
-    const flow = fulfillmentType === 'delivery'
-      ? ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'delivered']
-      : ['pending', 'confirmed', 'preparing', 'ready_for_pickup', 'picked_up'];
-    
-    const currentIndex = flow.indexOf(currentStatus);
-    if (currentIndex >= 0 && currentIndex < flow.length - 1) {
-      return flow[currentIndex + 1];
-    }
-    return null;
-  };
-
   const filteredOrders = orders.filter(order => {
     if (filter === 'needs_details' && !needsFulfillmentReview(order)) return false;
     if (filter === 'pickup' && order.fulfillmentType !== 'pickup') return false;
     if (filter === 'delivery' && order.fulfillmentType !== 'delivery') return false;
     if (filter === 'today') {
-      const today = new Date().toDateString();
-      if (new Date(order.createdAt).toDateString() !== today) return false;
+      const day=value=>new Date(value).toLocaleDateString('en-US',{timeZone:'America/New_York'});
+      const today = day(Date.now());
+      if (day(order.createdAt) !== today) return false;
     }
     if (statusFilter !== 'all' && order.status !== statusFilter) return false;
     
     // Payment status filter
-    if (paymentFilter === 'paid' && (order.paymentStatus !== 'COMPLETED' && order.paymentStatus !== 'APPROVED' && order.paymentStatus !== 'paid')) return false;
-    if (paymentFilter === 'pending' && (order.paymentStatus === 'COMPLETED' || order.paymentStatus === 'APPROVED' || order.paymentStatus === 'paid')) return false;
+    if (paymentFilter==='paid'&&!recordedPaid(order))return false;
+    if (paymentFilter==='pending'&&recordedPaid(order))return false;
     if (paymentFilter === 'processing' && order.paymentStatus !== 'PROCESSING') return false;
     
     return true;
@@ -205,11 +180,11 @@ export default function OrdersPage() {
     pickup: orders.filter(o => o.fulfillmentType === 'pickup').length,
     needsDetails: orders.filter(needsFulfillmentReview).length,
     delivery: orders.filter(o => o.fulfillmentType === 'delivery').length,
-    revenue: orders.reduce((sum, o) => sum + (o.total || 0), 0),
+    revenue: orders.filter(recordedPaid).reduce((sum, o) => sum + (o.total || 0), 0),
     pending: orders.filter(o => o.status === 'pending').length,
     inProgress: orders.filter(o => ['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery'].includes(o.status)).length,
-    paid: orders.filter(o => o.paymentStatus === 'COMPLETED' || o.paymentStatus === 'APPROVED' || o.paymentStatus === 'paid').length,
-    awaitingPayment: orders.filter(o => !o.paymentStatus || (o.paymentStatus !== 'COMPLETED' && o.paymentStatus !== 'APPROVED' && o.paymentStatus !== 'paid')).length
+    paid: orders.filter(recordedPaid).length,
+    awaitingPayment: orders.filter(order=>!recordedPaid(order)).length,
   };
 
   return (
@@ -218,7 +193,7 @@ export default function OrdersPage() {
         <div>
           <h1 className="text-3xl font-bold">Orders</h1>
           <p className="text-muted-foreground mt-1">
-            View and manage customer orders
+            Counts, filters and gross paid totals cover the displayed page. Imported orders stay in Square. Only paid local orders with verified fulfillment details offer a next step.
             {lastSync && (
               <span className="ml-2 text-xs text-blue-600">
                 Last Square sync: {lastSync.toLocaleString()}
@@ -247,7 +222,13 @@ export default function OrdersPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-8 gap-4">
+      {issue&&<p role="alert">{issue}</p>}
+      {paging&&<div className="flex items-center gap-3">
+        <Button disabled={refreshing||page<=1} onClick={()=>setPage(page-1)}>Previous</Button>
+        Page {paging.page} of {Math.max(1,paging.pages)} · {paging.total} records
+        <Button disabled={refreshing||page>=paging.pages} onClick={()=>setPage(page+1)}>Next</Button>
+      </div>}
+      {paging&&<div className="grid grid-cols-2 md:grid-cols-8 gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
@@ -313,7 +294,7 @@ export default function OrdersPage() {
 
         <Card className="border-red-200 bg-red-50">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-red-700">⚠ Awaiting Payment</CardTitle>
+            <CardTitle className="text-sm font-medium text-red-700">⚠ Other payment states</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-red-600">{stats.awaitingPayment}</div>
@@ -324,14 +305,14 @@ export default function OrdersPage() {
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
               <DollarSign className="h-4 w-4" />
-              Revenue
+              Gross paid
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-600">${(stats.revenue / 100).toFixed(2)}</div>
           </CardContent>
         </Card>
-      </div>
+      </div>}
 
       <div className="flex flex-wrap gap-4">
         <Tabs value={filter} onValueChange={setFilter} className="flex-1">
@@ -380,7 +361,7 @@ export default function OrdersPage() {
               <p className="text-muted-foreground">Loading orders...</p>
             </CardContent>
           </Card>
-        ) : filteredOrders.length === 0 ? (
+        ) : issue&&!orders.length ? null : filteredOrders.length === 0 ? (
           <Card>
             <CardContent className="text-center py-12">
               <ShoppingCart className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
@@ -389,7 +370,7 @@ export default function OrdersPage() {
           </Card>
         ) : (
           filteredOrders.map(order => {
-            const nextStatus = needsFulfillmentReview(order) ? null : getNextStatus(order.status, order.fulfillmentType);
+            const nextStatus = needsFulfillmentReview(order) ? null : order.nextStatus;
             
             return (
               <Card key={order._id} className="hover:shadow-md transition-shadow">
@@ -433,14 +414,14 @@ export default function OrdersPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-2xl font-bold text-[#D4AF37]">
-                        ${((order.total || 0) / 100).toFixed(2)}
+                        {Number.isSafeInteger(order.total)?'$'+(order.total/100).toFixed(2):'Total unavailable'}
                       </p>
                       {nextStatus && order.status !== 'cancelled' && (
                         <Button
                           size="sm"
                           className="mt-2 bg-[#059669] hover:bg-[#047857]"
-                          onClick={() => updateOrderStatus(order._id, nextStatus)}
-                          disabled={updatingStatus}
+                          onClick={() => updateOrderStatus(order)}
+                          disabled={updatingStatus||!!issue}
                         >
                           <CheckCircle2 className="h-3 w-3 mr-1" />
                           Mark {nextStatus.replace(/_/g, ' ')}
@@ -530,7 +511,7 @@ export default function OrdersPage() {
                       {(order.items || []).slice(0, selectedOrder?._id === order._id ? undefined : 3).map((item, idx) => (
                         <div key={idx} className="flex justify-between text-sm">
                           <span>{item.productName || item.name} (x{item.quantity})</span>
-                          <span>${(((item.priceAtPurchase || item.price || 0) * item.quantity) / 100).toFixed(2)}</span>
+                          <span>{Number.isSafeInteger(item.price)?'$'+((item.price*item.quantity)/100).toFixed(2):'Price unavailable'}</span>
                         </div>
                       ))}
                       {order.items?.length > 3 && selectedOrder?._id !== order._id && (
@@ -545,29 +526,6 @@ export default function OrdersPage() {
                     </div>
                   </div>
 
-                  {selectedOrder?._id === order._id && (
-                    <div className="mt-4 pt-4 border-t">
-                      <p className="text-sm font-semibold mb-2">Update Status:</p>
-                      <div className="flex flex-wrap gap-2">
-                        {ORDER_STATUSES.map(status => (
-                          <Button
-                            key={status.value}
-                            size="sm"
-                            variant={order.status === status.value ? 'default' : 'outline'}
-                            className={order.status === status.value ? status.color : ''}
-                            onClick={() => {
-                              if (order.status !== status.value) {
-                                updateOrderStatus(order._id, status.value);
-                              }
-                            }}
-                            disabled={order.status === status.value || updatingStatus || needsFulfillmentReview(order)}
-                          >
-                            {status.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             );

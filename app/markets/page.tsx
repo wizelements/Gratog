@@ -1,6 +1,5 @@
 'use client';
 
-import { SERENBE_PICKUP } from '@/data/serenbe-pickup';
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -48,7 +47,7 @@ const TRUST_POINTS = [
 const FAQ_ITEMS = [
   {
     question: 'When and where can I pick up?',
-    answer: SERENBE_PICKUP,
+    answer: 'Pick up at our booth during market hours on dates we attend. Check the date and meeting point with us before traveling.',
   },
   {
     question: 'Does my message reserve a flavor?',
@@ -256,7 +255,7 @@ export default function MarketsPage() {
           </div>
           <aside aria-labelledby="serenbe-hours" className="mt-5 rounded-2xl bg-emerald-50 p-5 text-sm leading-6 text-emerald-950">
             <h2 id="serenbe-hours" className="font-semibold">Serenbe Farmers Market</h2>
-            <p>{SERENBE_PICKUP}</p>
+            <p>Serenbe pickup is during market hours on dates we attend. Regular market hours, 9:00 AM – 12:00 PM. Confirm our next visit and pickup location before traveling.</p>
           </aside>
         </section>
 

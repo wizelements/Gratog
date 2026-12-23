@@ -12,7 +12,7 @@ const isPublic = (path: string) => [...PUBLIC_ADMIN_ROUTES, ...PUBLIC_ADMIN_API_
   .some(entry => path === entry || path.startsWith(entry + '/'));
 
 function deny(request: NextRequest): NextResponse {
-  if (request.nextUrl.pathname.startsWith('/api/admin')) {
+  if (request.nextUrl.pathname.startsWith('/api/')) {
     return NextResponse.json({ success: false, error: 'Unauthorized', code: 'ADMIN_AUTH_REQUIRED' }, { status: 401 });
   }
   const loginUrl = new URL('/admin/login', request.url);
@@ -24,7 +24,7 @@ function deny(request: NextRequest): NextResponse {
 // A signed but revoked JWT, missing database, or inaccessible Turso fails closed.
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  if (!path.startsWith('/admin') && !path.startsWith('/api/admin')) return NextResponse.next();
+  if (!path.startsWith('/admin') && !path.startsWith('/api/admin') && !path.startsWith('/api/errors/')) return NextResponse.next();
   if (isPublic(path)) return NextResponse.next();
 
   const token = request.cookies.get('admin_token')?.value;
@@ -49,4 +49,4 @@ export async function middleware(request: NextRequest) {
     return deny(request);
   }
 }
-export const config = { matcher: ['/admin/:path*', '/api/admin/:path*'] };
+export const config = { matcher: ['/admin/:path*', '/api/admin/:path*', '/api/errors/:path*'] };
