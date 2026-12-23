@@ -159,6 +159,14 @@ try {
     await expect(page.getByText(saved.requestId.slice(-12),{exact:true}).first()).toBeVisible();
     assert.equal(saved.paymentStatus,'not_charged');
     assert.equal(saved.merchandiseTotalCents,1599*units);
+    const receiptButton=page.getByRole('button',{name:'Check status and quote'});
+    await position(page,receiptButton);
+    await receiptButton.click();
+    await expect(page.getByText('Your request is under review. No charge or hold.')).toBeVisible();
+    const mismatch=await page.request.post(origin+'/api/order-requests/message',{
+      data:{requestId:saved.requestId,email:'different@example.invalid',action:'review'},
+    });
+    assert.equal(mismatch.status(),404);
     const body=(await posted).postDataJSON();
     const replay=await page.request.post(origin+'/api/order-requests',{data:body});
     assert.equal(replay.status(),200);

@@ -23,6 +23,32 @@ const MARKET=FLAVORS.filter(item=>marketInquiryOnly(item.slug));
 type Method='pickup'|'delivery'|'shipping';
 const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-stone-950';
 
+function ReceiptStatus({id,email}:{id:string;email:string}){
+  const [message,setMessage]=useState('');
+  const [checking,setChecking]=useState(false);
+  async function refresh(){
+    setChecking(true);
+    try{
+      const response=await fetch('/api/order-requests/message',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'review',requestId:id,email})});
+      const data=await response.json();
+      if(!response.ok||!data.success)throw new Error();
+      const labels:Record<string,string>={
+        declined:'This request was declined.',awaiting_customer_changes:'Our team needs more details. Please contact us below.',
+        availability_checked:'Availability checked. A quote is still pending.',quoted:'Your quote is ready.',
+      };
+      const q=data.quote;
+      const dollars=(cents:number)=>'$'+(cents/100).toFixed(2);
+      setMessage((labels[data.status]||'Your request is under review.')+
+        (q?' Items '+dollars(q.merchandiseCents)+', tax '+dollars(q.taxCents)+', fees '+dollars(q.feeCents)+', total '+dollars(q.totalCents)+'.':'')+
+        (data.updatedAt?' Updated '+new Date(data.updatedAt).toLocaleString()+'.':'')+' No charge or hold.');
+    }catch{setMessage('Unable to check this receipt. Try again shortly.');}
+    finally{setChecking(false);}
+  }
+  return <div><button type="button" className="min-h-11 font-semibold underline" disabled={checking} onClick={refresh}>Check status and quote</button>
+    <p role="status">{message}</p></div>;
+}
+
 function Form() {
   const query=useSearchParams();
   const requested=requestProductKey(query.get('product')||'');
@@ -80,6 +106,9 @@ function Form() {
       });
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||!payload.success)throw new Error(payload.error||'We couldn’t send your order details right now. Please try again.');
+      if(!/^nonmarket_order_request_[a-f0-9]{64}$/.test(payload.requestId)||payload.paymentStatus!=='not_charged'||
+        !Array.isArray(payload.items)||payload.merchandiseTotalCents!==Math.round(estimated*100))
+        throw new Error('We could not verify your receipt. Retry the same details or contact us.');
       setResult(payload);
     } catch(e) {setError(e instanceof Error?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
@@ -128,6 +157,7 @@ function Form() {
       <ul className="space-y-1 text-sm">{result.items?.map((item:{slug:string;name:string;size?:string;quantity:number;unitPriceCents:number})=>
         <li key={item.slug}>{item.quantity} × {item.name}{item.size && item.size!=='Regular'?' · '+item.size:''} · ${(item.unitPriceCents/100).toFixed(2)} each</li>)}</ul>
       <Link href="/weekly-menu" className="block font-semibold underline">Check the current menu for another request</Link>
+      <ReceiptStatus id={result.requestId} email={email}/>
       <OrderRequestMessage requestId={result.requestId} email={email} />
       <button type="button" onClick={()=>navigator.clipboard?.writeText(reference)}
         className="text-sm font-semibold text-emerald-800 underline">Copy order reference</button>
@@ -176,7 +206,7 @@ function Form() {
       </fieldset>
       <fieldset className="rounded-xl border border-stone-200 bg-white p-5">
         <legend className="px-1 text-lg font-bold">3. Pickup or delivery?</legend>
-        <select value={method} onChange={e=>{setMethod(e.target.value as Method);attempt.current=null;}} className={inputClass}>
+        <select aria-label="Requested service" value={method} onChange={e=>{setMethod(e.target.value as Method);attempt.current=null;}} className={inputClass}>
           <option value="pickup">Ask about Browns Mill pickup — Monday, 12–5 PM</option>
           <option value="delivery">Ask about local delivery in Georgia</option>
           <option value="shipping">Ask about shipping within Georgia</option>

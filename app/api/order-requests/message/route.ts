@@ -25,6 +25,19 @@ export async function POST(request: NextRequest) {
   const messageId = typeof body?.messageId === 'string' ? body.messageId : '';
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  if(body?.action==='review'){
+    if(!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId)||!email||email.length>254)
+      return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
+    try{
+      const {db}=await connectToDatabase();
+      const row=await db.collection('nonmarket_order_requests').findOne(
+        {_id:requestId,'customer.email':email,paymentStatus:'not_charged'},
+        {projection:{status:1,finalQuote:1,lastMerchantActionAt:1}});
+      if(!row)return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
+      return NextResponse.json({success:true,status:row.status,quote:row.status==='quoted'?row.finalQuote:null,
+        updatedAt:row.lastMerchantActionAt||null},{headers:HEADERS});
+    }catch{return fail('REVIEW_UNAVAILABLE','Please try again later.',503);}
+  }
   if (!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(messageId) ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
@@ -58,6 +71,7 @@ export async function POST(request: NextRequest) {
       $push: { customerMessages: { messageId, message, createdAt: now,
         source: 'website_form', delivery: 'merchant_inbox', squareSmsSent: false } },
       $set: { lastCustomerMessageAt: now },
+      $inc: { reviewVersion: 1 },
     });
     if (updated.modifiedCount !== 1) {
       const reloaded = await orders.findOne({ _id: requestId, 'customer.email': email },
@@ -77,8 +91,8 @@ export async function POST(request: NextRequest) {
         sourceEventId: 'customer_message:' + requestId + ':' + messageId,
         category: 'fresh_batch', severity: 'info',
         title: 'Customer message about website order request',
-        body: 'Request ' + requestId.slice(-12) + ' / ' + record.customer.name +
-          ' / Website message (not Square SMS): ' + message.slice(0, 600),
+        body: 'Request ' + requestId.slice(-12) +
+          ' / New website message. Review in the secure inbox.',
         actionUrl: 'https://tasteofgratitude.shop/admin/nonmarket-orders',
         channel: 'all', eventAt: now.toISOString(),
         metadata: { requestId, messageId, source: 'website_form' },
