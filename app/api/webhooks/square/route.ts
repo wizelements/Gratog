@@ -32,6 +32,7 @@ const STATUS_PRECEDENCE: Record<string, number> = {
   'PREORDER_PENDING_PAYMENT': 1,
   'SHIPPING_PENDING_PAYMENT': 1,
   'payment_processing': 2,
+  'payment_failed': 2.5, // A decline supersedes processing, never a captured payment.
   'processing': 2,
   'PENDING_CONFIRMATION': 2,
   'CONFIRMED': 3,
@@ -467,7 +468,7 @@ export async function POST(request: NextRequest) {
     });
     
     // Validate event structure
-    if (!eventData || !eventData.object) {
+    if (typeof eventId !== 'string' || !eventId.trim() || eventId === 'unknown' || !eventData?.object) {
       logger.error('Webhook', 'Invalid webhook event structure - missing data.object');
       return NextResponse.json(
         { error: 'Invalid event structure' },
@@ -538,6 +539,8 @@ export async function POST(request: NextRequest) {
           logger.debug('Webhook', `Unhandled webhook event type: ${eventType}`);
       }
       
+      if (!processingResult.success) throw new Error(processingResult.message);
+
       // Record successful processing (upsert for retry safety)
       await db.collection('webhook_events_processed').updateOne(
         { eventId },
@@ -678,14 +681,14 @@ async function handlePaymentUpdated(db: any, payment: any): Promise<{ success: b
   // Map Square payment status to our order status - FIXED: Use standardized status values
   const statusMap: Record<string, string> = {
     'COMPLETED': 'CONFIRMED',  // Was 'paid' - now uses order status value
-    'APPROVED': 'CONFIRMED',   // Was 'paid' - now uses order status value  
+    'APPROVED': 'payment_processing',
     'PENDING': 'payment_processing',
     'CANCELED': 'payment_failed',
     'FAILED': 'payment_failed'
   };
   
   const newOrderStatus = statusMap[payment.status] || 'payment_processing';
-  const isCompleted = payment.status === 'COMPLETED' || payment.status === 'APPROVED';
+  const isCompleted = payment.status === 'COMPLETED';
   
   // Build update fields
   const updateFields: Record<string, any> = {
@@ -856,8 +859,7 @@ async function handleOrderEvent(db: any, squareOrder: any, eventType: string): P
   const isPaid =
     order.status === 'paid'
     || order.paymentStatus === 'paid'
-    || order.paymentStatus === 'COMPLETED'
-    || order.paymentStatus === 'APPROVED';
+    || order.paymentStatus === 'COMPLETED';
 
   if (isPaid && !order.staffNotifiedAt) {
     try {
@@ -898,7 +900,7 @@ async function handleOrderEvent(db: any, squareOrder: any, eventType: string): P
 
 async function reconcileStorefrontStock(db: any, variationId: string) {
   const product = await db.collection('square_catalog_items').findOne({
-    'variations.id': variationId
+    variations: { $elemMatch: { id: variationId } }
   });
 
   if (!product) return null;
@@ -910,9 +912,14 @@ async function reconcileStorefrontStock(db: any, variationId: string) {
   const inventoryDocs = await db.collection('square_inventory')
     .find({
       catalogObjectId: { $in: variationIds },
+      locationId: process.env.SQUARE_LOCATION_ID,
       state: 'IN_STOCK',
     })
     .toArray();
+
+  if (inventoryDocs.length !== variationIds.length ||
+      new Set(inventoryDocs.map((row: any) => row.catalogObjectId)).size !== variationIds.length ||
+      inventoryDocs.some((row: any) => !Number.isSafeInteger(row.quantity))) return null;
 
   const currentStock = inventoryDocs.reduce(
     (sum: number, doc: any) => sum + Number(doc.quantity || 0),
@@ -938,13 +945,13 @@ async function reconcileStorefrontStock(db: any, variationId: string) {
         squareId: product.id,
         variationIds,
         currentStock,
-        isActive: true,
         updatedAt: now,
         lastCatalogSyncAt: now,
       },
       $setOnInsert: {
         productId: product.id,
         createdAt: now,
+        isActive: false,
         source: 'square_webhook',
         lowStockThreshold: 5,
         stockHistory: [],
@@ -980,56 +987,44 @@ async function reconcileStorefrontStock(db: any, variationId: string) {
   return { productId: product.id, productName: product.name, productSlug: slug, currentStock, inStock };
 }
 
-async function handleInventoryUpdate(db: any, inventoryChange: any) {
-  logger.debug('Webhook', 'Processing inventory update', {
-    variationId: inventoryChange.catalog_object_id,
-    quantity: inventoryChange.quantity
-  });
-  
-  await db.collection('square_inventory').replaceOne(
-    {
-      catalogObjectId: inventoryChange.catalog_object_id,
-      locationId: inventoryChange.location_id,
-      state: inventoryChange.state
-    },
-    {
-      catalogObjectId: inventoryChange.catalog_object_id,
-      locationId: inventoryChange.location_id,
-      quantity: parseInt(inventoryChange.quantity || '0'),
-      state: inventoryChange.state,
-      updatedAt: new Date(),
-      lastWebhookUpdate: new Date()
-    },
-    { upsert: true }
-  );
-  
-  // Update catalog item inventory count
-  await db.collection('square_catalog_items').updateOne(
-    { 'variations.id': inventoryChange.catalog_object_id },
-    {
-      $set: {
-        'variations.$.inventoryCount': parseInt(inventoryChange.quantity || '0'),
-        'variations.$.lastInventoryUpdate': new Date()
-      }
-    }
-  );
-
-  // Reconcile storefront stock from aggregated inventory
+async function handleInventoryUpdate(db: any, payload: any) {
+  const locationId = process.env.SQUARE_LOCATION_ID;
+  if (!locationId) throw new Error('Missing inventory location');
+  const counts = payload.inventory_counts ?? [payload];
+  if (!Array.isArray(counts) || !counts.length) throw new Error('Missing inventory counts');
+  const session = db.client.startSession();
   try {
-    const result = await reconcileStorefrontStock(db, inventoryChange.catalog_object_id);
-    if (result) {
-      logger.info('Webhook', `📦 Storefront stock reconciled: ${result.productName} → ${result.currentStock} (inStock: ${result.inStock})`);
-      
-      // Also revalidate the specific product page
-      if (result.productSlug) {
-        revalidatePath(`/product/${result.productSlug}`);
+    await session.withTransaction(async () => {
+      for (const count of counts) {
+        if (!count.location_id || !count.state) throw new Error('Incomplete inventory count');
+        if (count.location_id !== locationId || count.state !== 'IN_STOCK') continue;
+        const catalogObjectId = count.catalog_object_id;
+        const quantity = Number(count.quantity);
+        const calculatedAt = Date.parse(count.calculated_at);
+        if (typeof catalogObjectId !== 'string' || !catalogObjectId ||
+            !/^-?\d+(?:\.0+)?$/.test(String(count.quantity)) ||
+            !Number.isSafeInteger(quantity) || !Number.isFinite(calculatedAt)) {
+          throw new Error('Invalid inventory count');
+        }
+        const filter = { catalogObjectId, locationId, state: count.state };
+        const inventory = db.collection('square_inventory');
+        const prior = await inventory.findOne(filter);
+        if (prior && Date.parse(prior.calculatedAt ?? prior.updatedAt) >= calculatedAt) continue;
+        await inventory.updateOne(filter, {
+          $set: { ...filter, quantity, calculatedAt: count.calculated_at,
+            updatedAt: new Date(), lastWebhookUpdate: new Date() }
+        }, { upsert: true });
+        await db.collection('square_catalog_items').updateOne(
+          { variations: { $elemMatch: { id: catalogObjectId } } },
+          { $set: { 'variations.$.inventoryCount': quantity,
+            'variations.$.lastInventoryUpdate': new Date() } }
+        );
+        const result = await reconcileStorefrontStock(db, catalogObjectId);
+        if (result?.productSlug) revalidatePath(`/product/${result.productSlug}`);
       }
-    }
-  } catch (reconcileError: any) {
-    logger.warn('Webhook', 'Storefront stock reconciliation failed (non-critical)', {
-      error: reconcileError.message,
-      variationId: inventoryChange.catalog_object_id
     });
+  } finally {
+    await session.endSession();
   }
 
   // Revalidate storefront so inventory changes reflect instantly
