@@ -73,6 +73,9 @@ jobs:
       - name: Check Turso admin recovery against disposable databases
         run: node --test tests/turso-admin-recovery.test.mjs
 
+      - name: Verify rewards persistence and SQL indexes in disposable libSQL
+        run: npx vitest run --config vitest.db.config.ts
+
       - name: Vitest suite must pass
         run: npx vitest run --reporter=dot
 

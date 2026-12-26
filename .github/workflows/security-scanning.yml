@@ -129,7 +129,7 @@ jobs:
             echo "✅ No obvious SQL injection patterns" >> $GITHUB_STEP_SUMMARY
           fi
           
-          # Check for MongoDB injection
+          # Check document filter operators
           if grep -r "{.*\$.*:.*}" --include="*.ts" | grep -v node_modules | grep -v "\.next" | head -5; then
-            echo "⚠️ Review MongoDB queries for injection risks" >> $GITHUB_STEP_SUMMARY
+            echo "⚠️ Review document filters for injection risks" >> $GITHUB_STEP_SUMMARY
           fi

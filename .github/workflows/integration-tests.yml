@@ -10,6 +10,8 @@ jobs:
   integration-tests:
     name: API Integration Tests
     runs-on: ubuntu-latest
+    env:
+      TOG_DISPOSABLE_REQUEST_DB: /tmp/requests.db
     
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +19,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
       
       - name: Install dependencies
@@ -136,7 +138,7 @@ jobs:
        - name: Setup Node.js
          uses: actions/setup-node@v4
          with:
-           node-version: '20'
+           node-version: '22'
            cache: 'npm'
        
        - name: Install dependencies

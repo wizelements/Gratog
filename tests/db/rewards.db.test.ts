@@ -1,6 +1,6 @@
 /**
  * Database Integration Tests for Rewards System
- * Tests actual MongoDB operations
+ * Tests actual libSQL operations
  */
 
 import { describe, test, expect, beforeEach } from 'vitest';
@@ -26,7 +26,7 @@ describe('Rewards Database Operations', () => {
       const db = getDb();
       
       const passport = {
-        _id: new ObjectId(),
+        _id: String(new ObjectId()),
         customerEmail: testEmail,
         customerName: 'Test User',
         stamps: [],
@@ -120,7 +120,7 @@ describe('Rewards Database Operations', () => {
           customerEmail: testEmail,
           level: 'Explorer'
         })
-      ).rejects.toThrow(/duplicate key/i);
+      ).rejects.toThrow(/UNIQUE constraint failed/i);
     });
   });
 
@@ -170,8 +170,7 @@ describe('Rewards Database Operations', () => {
       const result = await db.collection('test_passports').findOneAndUpdate(
         {
           _id: insertedId,
-          'vouchers.id': voucherId,
-          'vouchers.used': false
+          vouchers: { $elemMatch: { id: voucherId, used: false } }
         },
         {
           $set: {
@@ -204,8 +203,7 @@ describe('Rewards Database Operations', () => {
       const result = await db.collection('test_passports').findOneAndUpdate(
         {
           customerEmail: testEmail,
-          'vouchers.id': voucherId,
-          'vouchers.used': false // This won't match
+          vouchers: { $elemMatch: { id: voucherId, used: false } } // This won't match
         },
         {
           $set: { 'vouchers.$.used': true }
@@ -276,7 +274,7 @@ describe('Rewards Database Operations', () => {
     test('should use email index for lookups', async () => {
       const db = getDb();
       
-      // Index already created in previous test, just verify it exists
+      await db.collection('test_passports').createIndex({customerEmail:1},{unique:true});
       const indexes = await db.collection('test_passports').listIndexes().toArray();
       const hasEmailIndex = indexes.some(idx => idx.key.customerEmail === 1);
       expect(hasEmailIndex).toBe(true);
@@ -287,17 +285,8 @@ describe('Rewards Database Operations', () => {
         level: 'Explorer'
       });
       
-      // Explain the query
-      const explanation = await db.collection('test_passports')
-        .find({ customerEmail: testEmail })
-        .explain('executionStats');
-      
-      // Check that index was used (not a collection scan)
-      const winningPlan = (explanation as any).queryPlanner?.winningPlan;
-      const usedIndex = JSON.stringify(winningPlan).includes('IXSCAN') ||
-                       JSON.stringify(winningPlan).includes('customerEmail');
-      
-      expect(usedIndex).toBe(true);
+      const plan = await db.collection('test_passports').find({customerEmail:testEmail}).explain();
+      expect(plan.some((row:any) => /SEARCH tog_records USING INDEX idx_/.test(row.detail))).toBe(true);
     });
   });
 });

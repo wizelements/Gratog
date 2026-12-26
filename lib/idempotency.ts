@@ -254,8 +254,8 @@ export class IdempotencyAdmissionError extends Error {
 /**
  * Durable exactly-one order-creation admission across instances.
  *
- * Redis GET→SET and Mongo findOne→upsert are only caches: neither is a lock.
- * Use Mongo's mandatory _id uniqueness for the claim and never fall back to
+ * Redis GET→SET and Turso findOne→upsert are only caches: neither is a lock.
+ * Use the Turso primary key for the claim and never fall back to
  * process memory on a database outage. A possibly committed operation is left
  * in `ambiguous` state for reconciliation rather than replayed blindly.
  */

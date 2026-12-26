@@ -16,7 +16,7 @@
  */
 
 import { connectToDatabase } from './db-optimized';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import {
   generateSecureVoucherCode,
   generateIdempotencyKey

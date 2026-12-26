@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
         {
           marketId,
           date: { $gte: new Date(today), $lt: new Date(today + 'T23:59:59') },
-          'items.productId': productId,
+          items: { $elemMatch: { productId: productId } },
         },
         { $set: update }
       );

@@ -307,8 +307,8 @@ async function assertNoDuplicateKeys(db) {
 async function setupIndexes() {
   console.log('🔧 Setting up database indexes...\n');
 
-  if (!configured) {
-    console.log('No Turso URI present; printed dry-run plan only.');
+  if (!configured || !shouldExecute) {
+    console.log('Printing the Turso index plan without opening the database.');
     console.log(JSON.stringify(INDEXES, null, 2));
     return;
   }
@@ -339,7 +339,7 @@ async function setupIndexes() {
         const existingIndexes = await collection.indexes();
         console.log(`   Total indexes: ${existingIndexes.length}\n`);
       } catch (err) {
-        console.error(`   ❌ Error: ${err.message}\n`);
+        throw err;
       }
     }
 

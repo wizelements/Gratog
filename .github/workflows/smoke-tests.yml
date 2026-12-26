@@ -18,6 +18,8 @@ jobs:
   smoke-tests:
     name: Critical Path Smoke Tests
     runs-on: ubuntu-latest
+    env:
+      TOG_DISPOSABLE_REQUEST_DB: /tmp/requests.db
     
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +27,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm install
@@ -88,6 +90,8 @@ jobs:
   api-smoke-tests:
     name: API Smoke Tests
     runs-on: ubuntu-latest
+    env:
+      TOG_DISPOSABLE_REQUEST_DB: /tmp/requests.db
     
     steps:
       - uses: actions/checkout@v4
@@ -95,7 +99,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm install
