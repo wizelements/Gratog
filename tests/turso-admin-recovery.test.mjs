@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '@libsql/client';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import {
   ensureTursoAdminSchema, adminByEmail, authenticateTursoAdmin,
   issueTursoAdminReset, consumeTursoAdminReset,
@@ -10,12 +12,15 @@ import {
   getTursoAdminClient, SHARED_ADMIN_EMAIL, resolveAdminRecoveryInbox
 } from '../lib/auth/turso-admin-store.mjs';
 
-function createTestDb() {
-  return createClient({ url: 'file::memory:' });
+function createTestDb(t) {
+  // A transaction may use a new connection. Keep its schema across commit/rollback.
+  const directory = mkdtempSync(join(tmpdir(), 'tog-recovery-'));
+  t.after(() => rmSync(directory, { recursive:true, force:true, maxRetries:5 }));
+  return createClient({ url: 'file:' + join(directory, 'recovery.db').replaceAll('\\','/') });
 }
 
-test('Turso admin onboarding and recovery are owner-only, single-use and revoking', async () => {
-  const db = createTestDb();
+test('Turso admin onboarding and recovery are owner-only, single-use and revoking', async (t) => {
+  const db = createTestDb(t);
   try {
     await ensureTursoAdminSchema(db);
     await ensureTursoAdminSchema(db);
@@ -78,8 +83,8 @@ test('Turso admin onboarding and recovery are owner-only, single-use and revokin
   } finally { db.close(); }
 });
 
-test('Approved alternative recovery inbox updates only the shared admin', async () => {
-  const db = createTestDb();
+test('Approved alternative recovery inbox updates only the shared admin', async (t) => {
+  const db = createTestDb(t);
   try {
     await ensureTursoAdminSchema(db);
     let token;
@@ -98,8 +103,8 @@ test('Approved alternative recovery inbox updates only the shared admin', async 
   } finally { db.close(); }
 });
 
-test('Failed email delivery never creates a consumable token', async () => {
-  const db = createTestDb();
+test('Failed email delivery never creates a consumable token', async (t) => {
+  const db = createTestDb(t);
   try {
     await ensureTursoAdminSchema(db);
     let raw;
@@ -114,8 +119,8 @@ test('Failed email delivery never creates a consumable token', async () => {
   } finally { db.close(); }
 });
 
-test('Expired accepted tokens are rejected', async () => {
-  const db = createTestDb();
+test('Expired accepted tokens are rejected', async (t) => {
+  const db = createTestDb(t);
   try {
     await ensureTursoAdminSchema(db);
     let raw;

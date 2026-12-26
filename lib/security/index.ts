@@ -10,6 +10,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requestDatabase } from '@/lib/commerce/request-database.mjs';
 import { getTursoAdminClient, ensureTursoAdminSchema, logTursoAdminEvent } from '@/lib/auth/turso-admin-store.mjs';
 import { logger } from '@/lib/logger';
 
@@ -254,11 +255,11 @@ export async function logAdminAction(
 
   // Persist to the same Turso security ledger as password and login events.
   try {
-    const db = getTursoAdminClient();
-    await ensureTursoAdminSchema(db);
+    const db = resource === 'nonmarket_order_requests' ? requestDatabase() : getTursoAdminClient();
+    if (process.env.VERCEL_ENV === 'production') await ensureTursoAdminSchema(db);
     await logTursoAdminEvent(db, admin.id, action, entry);
-  } catch (error) {
-    logger.error('AUDIT', 'Failed to persist Turso admin audit log', error);
+  } catch {
+    logger.error('AUDIT', 'Failed to persist Turso admin audit log');
   }
 }
 

@@ -116,3 +116,15 @@ describe('Square inventory is real, location-scoped and never invented', () => {
     expect(storefront).toContain("Inventory verification is temporarily unavailable.");
   });
 });
+
+it('does not coerce absent or malformed Square quantities to a reported zero or saleable number', async () => {
+  const raw = [null, false, '', ' ', '0x20', '2e4', 1.5, [], {}, '0.000', '7.0'];
+  const ids = raw.map((_, index) => 'variation-' + index);
+  const fetcher = vi.fn(async () => ({ok:true,json:async()=>({counts: raw.map((quantity,index) => ({
+    catalog_object_id:ids[index],location_id:'LOC_1',state:'IN_STOCK',quantity,
+  }))})}));
+  const counts = await readSquareLiveInventory(ids,{env:environment,fetcher});
+  for (const id of ids.slice(0,9)) expect(counts.get(id)).toMatchObject({countStatus:'invalid',quantity:null});
+  expect(counts.get(ids[9])).toMatchObject({countStatus:'reported',quantity:0});
+  expect(counts.get(ids[10])).toMatchObject({countStatus:'reported',quantity:7});
+});

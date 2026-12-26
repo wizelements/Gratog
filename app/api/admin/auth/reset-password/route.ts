@@ -14,6 +14,12 @@ const safe = () => NextResponse.json({
 }, { headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request: NextRequest) {
+  // Recovery sends a production link to a real owner. Neither issuance nor
+  // consumption is allowed from previews, even if bindings are mis-scoped.
+  if (process.env.VERCEL_ENV !== 'production') {
+    return NextResponse.json({ success: false, error: 'Recovery unavailable here.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
   if (Number(request.headers.get('content-length') || 0) > 4096) {
     return NextResponse.json({ success: false, error: 'Invalid request' }, { status: 413 });
   }
@@ -33,13 +39,13 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) return safe(); // prevent administrator enumeration
     try {
       await issueTursoAdminReset(db, parsed.data.email, sendTursoAdminResetEmail);
-    } catch (error) {
+    } catch {
       // Do not distinguish active from inactive addresses through email failures.
-      console.error('TURSO_ADMIN_RESET_EMAIL_FAILED', error instanceof Error ? error.message : 'error');
+      console.error('TURSO_ADMIN_RESET_EMAIL_FAILED');
     }
     return safe();
-  } catch (error) {
-    console.error('TURSO_ADMIN_RESET_UNAVAILABLE', error instanceof Error ? error.message : 'error');
+  } catch {
+    console.error('TURSO_ADMIN_RESET_UNAVAILABLE');
     return NextResponse.json({
       success: false, error: 'Admin password recovery is temporarily unavailable.'
     }, { status: 503, headers: { 'Cache-Control': 'no-store' } });

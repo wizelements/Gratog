@@ -22,6 +22,7 @@ import {
 export default function ContactPage() {
   const [uncertain, setUncertain] = useState(false);
   const inFlight = useRef(false);
+  const attempt = useRef(null);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -84,7 +85,7 @@ export default function ContactPage() {
       const response = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, requestId: attempt.current || (attempt.current = crypto.randomUUID()) }),
       });
 
       const data = await response.json();
@@ -98,6 +99,7 @@ export default function ContactPage() {
       }
       
       setReference(data.id.slice(-12));
+      attempt.current = null;
       toast.success('Message saved. Thanks for reaching out.');
       setFormData({ name: '', email: '', subject: '', message: '' });
     } catch {
@@ -112,6 +114,7 @@ export default function ContactPage() {
 
   const handleChange = (e) => {
     setReference('');
+    attempt.current = null;
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
