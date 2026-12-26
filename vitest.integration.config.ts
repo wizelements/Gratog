@@ -23,11 +23,8 @@ export default defineConfig({
     hookTimeout: 60000,    // 60 seconds for setup/teardown
     // Run tests sequentially to avoid race conditions
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true
-      }
-    },
+    maxWorkers: 1,
+    fileParallelism: false,
     // Retry flaky tests once
     retry: 1,
     // Setup file for integration tests

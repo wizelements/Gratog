@@ -74,7 +74,7 @@ export default function EnhancedProductCard({ product }) {
       <CardContent className="flex-1 px-4 pt-0 sm:px-5">
         <div className="mb-3 flex items-baseline gap-2">
           <span className="text-2xl font-bold text-emerald-800">
-            ${displayPrice.toFixed(2)}
+            {product.slug==='soursop-chai-gel'?'Ask for price':'$'+displayPrice.toFixed(2)}
           </span>
           {displaySize && (
             <span className="text-sm text-muted-foreground">/ {displaySize}</span>
@@ -103,12 +103,12 @@ export default function EnhancedProductCard({ product }) {
       </CardContent>
 
       <CardFooter className="flex gap-2 px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
-        <QuickAddButton
+        {product.slug==='soursop-chai-gel'?<Link className="py-3 font-semibold underline" href="/contact?request=product-size&product=soursop-chai-gel#send-message">Ask about Soursop Chai</Link>:<QuickAddButton
             displayedOffer={{ price: displayPrice, size: displaySize }}
           product={product}
           selectedVariant={selectedVariant || product.variations?.[0]}
           className="h-11 flex-1 rounded-full bg-emerald-700 text-white hover:bg-emerald-800"
-        />
+        />}
       </CardFooter>
     </Card>
   );

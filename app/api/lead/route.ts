@@ -13,7 +13,7 @@ const LeadSchema = z.object({
   phone: z.string().max(40).optional().or(z.literal('')),
   name: z.string().max(120).optional().or(z.literal('')),
   message: z.string().max(1000).optional().or(z.literal('')),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(),z.unknown()).optional(),
   website: z.string().optional(),
 });
 

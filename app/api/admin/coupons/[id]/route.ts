@@ -109,7 +109,7 @@ export const PATCH = withAdminMiddlewareWithContext(
       const validation = CouponUpdateSchema.safeParse(body);
       
       if (!validation.success) {
-        const errorMessage = validation.error.errors.map(e => e.message).join('; ');
+        const errorMessage = validation.error.issues.map(e => e.message).join('; ');
         return NextResponse.json(
           { success: false, error: errorMessage },
           { status: 400 }

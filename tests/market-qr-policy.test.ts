@@ -21,7 +21,7 @@ describe('Dedicated market QR channel', () => {
     expect(resolveMarketQrId(null)).toBeNull();
   });
 
-  it('publishes only the nine approved bottled and gel products', () => {
+  it('publishes only the eight priced products and excludes the disputed gel', () => {
     const menu = buildMarketQrMenu([
       { name: 'Calm Waters', ingredients: [{ name: 'incorrect legacy ingredient' }], checkoutReady: true, inventoryVerified: true, stock: 100 },
       { name: 'Herbal Vibe', stock: 1000, checkoutReady: true },
@@ -30,10 +30,10 @@ describe('Dedicated market QR channel', () => {
       { name: 'Healing Harmony Sea Moss Gel', checkoutReady: true },
       { name: 'Boba', checkoutReady: true },
     ]);
-    expect(menu).toHaveLength(9);
+    expect(menu).toHaveLength(8);
     expect(menu.filter(item => item.kind === 'lemonade')).toHaveLength(6);
     expect(menu.filter(item => item.kind === 'juice')).toHaveLength(2);
-    expect(menu.filter(item => item.kind === 'gel')).toHaveLength(1);
+    expect(menu.filter(item => item.kind === 'gel')).toHaveLength(0);
     expect(menu.map(item => item.name)).not.toContain('Spicy Bloom');
     expect(menu.map(item => item.name)).not.toContain('Peach Lemonade');
     expect(menu.map(item => item.name)).not.toContain('Boba');

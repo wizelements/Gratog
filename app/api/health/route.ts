@@ -31,13 +31,18 @@ interface HealthStatus {
 
 export async function GET() {
   if (process.env.VERCEL_ENV==='preview' && process.env.DATABASE_PROVIDER==='turso') {
-    let isolatedDatabase=false, databaseConnected=false, squareSandbox=false;
+    let inquirySchema=false,staffSchema=false,menuSchema=false,isolatedDatabase=false, databaseConnected=false, squareSandbox=false;
     try {
       previewBinding();
       isolatedDatabase=true;
       const db=requestDatabase();
-      const result=await db.execute('SELECT count(*) AS n FROM menus');
-      databaseConnected=Number.isSafeInteger(Number(result.rows[0]?.n));
+      const result=await db.execute('SELECT 1 AS n');
+      databaseConnected=Number(result.rows[0]?.n)===1;
+      const probe=async(sql:string)=>{try{await db.execute(sql);return true}catch{return false}};
+      inquirySchema=await probe('SELECT id,request_hash,created_at,payload FROM tog_order_requests LIMIT 0');
+      staffSchema=await probe('SELECT id,role,password_hash,is_active,session_version FROM tog_admin_users LIMIT 0')
+        && await probe('SELECT id,action FROM tog_admin_audit LIMIT 0');
+      menuSchema=await probe('SELECT id,updated_at FROM menus LIMIT 0');
     } catch { /* Keep isolated preview failures generic. */ }
     if(isolatedDatabase && process.env.SQUARE_ACCESS_TOKEN){
       try{
@@ -57,8 +62,10 @@ export async function GET() {
       clean: ![process.env.MONGODB_URI,process.env.MONGO_URL,process.env.TURSO_DATABASE_URL,
         process.env.TURSO_AUTH_TOKEN,process.env.TOG_DISPOSABLE_REQUEST_DB].some(Boolean)
     };
-    const ready=databaseConnected&&squareSandbox&&checks.staff;
-    return NextResponse.json({isolatedDatabase,databaseConnected,squareSandbox,ready,checks},
+    const inquiryReady=databaseConnected&&inquirySchema&&staffSchema&&checks.staff&&checks.clean&&checks.sandbox&&checks.target;
+    const ready=inquiryReady&&menuSchema&&squareSandbox;
+    return NextResponse.json({isolatedDatabase,databaseConnected,squareSandbox,ready,checks,
+      inquirySchema,staffSchema,menuSchema,inquiryReady,revision:process.env.VERCEL_GIT_COMMIT_SHA},
       {status:ready?200:503,headers:{'Cache-Control':'private, no-store'}});
   }
   const startTime = Date.now();

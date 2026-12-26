@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   const messageId = typeof body?.messageId === 'string' ? body.messageId : '';
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
   const message = typeof body?.message === 'string' ? body.message.trim() : '';
-  if(body?.action==='review'){
+  if(body?.action==='review'||body?.action==='confirm'){
     if(!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId)||!email||email.length>254)
       return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
     try{
@@ -39,8 +39,26 @@ export async function POST(request: NextRequest) {
         AND json_extract(payload,'$.customer.email')=? AND json_extract(payload,'$.paymentStatus')='not_charged'`, args:[requestId,email]});
       if(!result.rows.length)return fail('REQUEST_NOT_FOUND','Unable to match this receipt.',404);
       const row=JSON.parse(String(result.rows[0].payload));
-      return NextResponse.json({success:true,status:row.status,quote:row.status==='quoted'?row.finalQuote:null,
-        updatedAt:[row.lastMerchantActionAt,row.lastCustomerMessageAt].filter(Boolean).sort().pop()||null},{headers:HEADERS});
+      const disputed=row.items?.some((item:any)=>item.slug==='soursop-chai-gel');
+      if(body.action==='confirm'){
+        const version=body.version, total=body.totalCents;
+        if(!Number.isSafeInteger(version)||!Number.isSafeInteger(total)||total<=0||body.accept!==true||
+           disputed||row.capacityReserved!==false||row.finalQuote?.currency!=='USD'||row.finalQuote.totalCents!==total)
+          return fail('QUOTE_CHANGED','Check the current quote before confirming.',409);
+        if(row.customerConfirmation?.version===version&&['customer_confirmed','fulfilled'].includes(row.status))
+          return NextResponse.json({success:true,status:row.status,duplicate:true},{headers:HEADERS});
+        if(row.status!=='quoted'||row.reviewVersion!==version||!row.assignedTo)
+          return fail('QUOTE_CHANGED','Check the current quote before confirming.',409);
+        const updated={...row,status:'customer_confirmed',reviewVersion:version+1,
+          customerConfirmation:{at:new Date().toISOString(),version,totalCents:total}};
+        const saved=await db.execute({sql:'UPDATE tog_order_requests SET payload=? WHERE id=? AND payload=?',
+          args:[JSON.stringify(updated),requestId,result.rows[0].payload]});
+        if(Number(saved.rowsAffected)!==1)return fail('QUOTE_CHANGED','Check the current quote before confirming.',409);
+        return NextResponse.json({success:true,status:updated.status},{headers:HEADERS});
+      }
+      return NextResponse.json({success:true,status:row.status,version:row.reviewVersion,
+        quote:!disputed&&['quoted','customer_confirmed','fulfilled'].includes(row.status)?row.finalQuote:null,
+        updatedAt:[row.lastMerchantActionAt,row.lastCustomerMessageAt,row.customerConfirmation?.at].filter(Boolean).sort().pop()||null},{headers:HEADERS});
     }catch{return fail('REVIEW_UNAVAILABLE','Please try again later.',503);}
   }
   if (!/^nonmarket_order_request_[0-9a-f]{64}$/.test(requestId) ||

@@ -12,7 +12,7 @@ export async function acknowledgeRequest(id: string, draft: ReturnType<typeof va
     items:draft.items, customer:draft.customer, fulfillmentType:draft.fulfillmentType,
   });
   const result = await new Resend(process.env.RESEND_API_KEY).emails.send({
-    from: EMAIL_SENDERS.orders.formatted, to: draft.customer.email, reply_to: EMAIL_SENDERS.support.address,
+    from: EMAIL_SENDERS.orders.formatted, to: draft.customer.email, replyTo: EMAIL_SENDERS.support.address,
     subject, text,
   });
   return !result.error && result.data?.id || null;

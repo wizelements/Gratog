@@ -43,7 +43,7 @@ export default function ProductDetailClient({ product, slug }) {
   const preorderSource = encodeURIComponent(product?.slug || product?.id || slug || 'product_detail');
   const isBlueLotus = product?.slug === 'blue-lotus' || product?.slug === 'blue-lotus-gel';
   const needsOrderRequest = !isMarketOnly && !canAddToCart;
-  const preorderHref = isBlueLotus
+  const preorderHref = product.slug==='soursop-chai-gel' ? '/contact?request=product-size&product=soursop-chai-gel#send-message' : isBlueLotus
     ? '/request-a-flavor?product=blue-lotus-gel'
     : needsOrderRequest
       ? `/order-request?product=${preorderSource}`
@@ -311,7 +311,7 @@ export default function ProductDetailClient({ product, slug }) {
               </p>
               <h1 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-2">{product.name}</h1>
               
-              <p className="text-3xl font-bold text-emerald-800">{formatPrice(displayPrice)}</p>
+              <p className="text-3xl font-bold text-emerald-800">{product.slug==='soursop-chai-gel'?'Ask for price':formatPrice(displayPrice)}</p>
             </div>
 
             {/* Description */}
@@ -437,7 +437,7 @@ export default function ProductDetailClient({ product, slug }) {
                         href={preorderHref}
                         onClick={() => track('product_preorder_click', { productId: product.id || product.slug, productName: product.name, source: 'product_market_fallback' })}
                       >
-                        {isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : needsOrderRequest ? 'Request this item — no charge' : 'View market options'}
+                        {product.slug==='soursop-chai-gel'?'Ask about Soursop Chai':isBlueLotus ? 'Request Blue Lotus 16 oz · $36' : needsOrderRequest ? 'Request this item — no charge' : 'View market options'}
                       </Link>
                     </Button>
                     <Button asChild variant="outline" className="h-11 rounded-full border-emerald-200 text-emerald-800 hover:bg-emerald-50">
@@ -653,7 +653,7 @@ export default function ProductDetailClient({ product, slug }) {
               <Link key={related.id} href={`/product/${related.slug}`} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
                 <p className="text-sm font-semibold text-stone-950">{related.name}</p>
                 <p className="mt-1 text-xs leading-5 text-stone-600">{related.shortDescription}</p>
-                <p className="mt-3 text-sm font-bold text-emerald-800">${related.price.toFixed(2)}</p>
+                <p className="mt-3 text-sm font-bold text-emerald-800">{related.slug==='soursop-chai-gel'?'Ask for price':'$'+related.price.toFixed(2)}</p>
               </Link>
             ))}
           </div>

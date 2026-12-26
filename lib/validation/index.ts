@@ -47,7 +47,7 @@ export const ProductUpdateSchema = z.object({
   createdAt: z.never().optional(),
   updatedAt: z.never().optional(),
   syncedAt: z.never().optional(),
-}).strict('Unknown fields are not allowed');
+}).strict();
 
 export const ProductCreateSchema = z.object({
   name: z.string().min(1).max(200),
@@ -225,7 +225,7 @@ export function validateBody<T>(
   const result = schema.safeParse(body);
   
   if (!result.success) {
-    const errorMessage = result.error.errors
+    const errorMessage = result.error.issues
       .map(e => `${e.path.join('.')}: ${e.message}`)
       .join('; ');
     return { success: false, error: errorMessage };
@@ -249,7 +249,7 @@ export function validateQuery<T>(
   const result = schema.safeParse(obj);
   
   if (!result.success) {
-    const errorMessage = result.error.errors
+    const errorMessage = result.error.issues
       .map(e => `${e.path.join('.')}: ${e.message}`)
       .join('; ');
     return { success: false, error: errorMessage };

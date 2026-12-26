@@ -22,10 +22,15 @@ export const revalidate = 0;
 export async function GET(request: NextRequest) {
   try {
     const today = new Date();
-    const dayName = today.toLocaleDateString('en-US', { weekday: 'long' });
+    const dayName = today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'America/New_York' });
     
     // Get today's markets
-    const todaysMarkets = getMarketsByDay(dayName);
+    // A recurring schedule alone cannot establish attendance at Serenbe.
+    const todaysMarkets = getMarketsByDay(dayName).filter(m => !m.id.startsWith('serenbe'));
+    if (!todaysMarkets.length) return NextResponse.json({
+      date: today.toLocaleDateString('sv-SE', {timeZone:'America/New_York'}), dayName,
+      markets: [], products: [], primaryMarket: null, hasMarketsToday:false, hasOpenMarket:false
+    }, {headers:{'Cache-Control':'no-store'}});
     
     // Fetch products from Square
     const client = getSquareClient();

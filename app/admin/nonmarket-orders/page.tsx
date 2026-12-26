@@ -20,7 +20,7 @@ type RequestRow={
 
 const actions=[
   ['claim','Assign to me'],['note','Record note'],['availability','Confirm availability'],
-  ['correction','Request changes'],['quote','Publish quote on receipt'],['decline','Decline'],
+  ['correction','Request changes'],['quote','Publish quote on receipt'],['decline','Decline'],['fulfill','Record completed handoff'],
 ];
 
 export default function MerchantOrderRequestsPage(){
@@ -59,6 +59,7 @@ export default function MerchantOrderRequestsPage(){
     const fields=new FormData(event.currentTarget);
     const action=(event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
     if(!action)return;
+    if(action==='fulfill'&&!confirm('Has the customer received the items? This closes the request without taking payment.'))return;
     if(action==='decline'&&!confirm('Decline this request permanently?'))return;
     const quote=action==='quote'?{
       taxCents:Math.round(Number(fields.get('tax'))*100),
@@ -101,6 +102,8 @@ export default function MerchantOrderRequestsPage(){
           <option value="awaiting_customer_changes">Waiting for customer</option>
           <option value="availability_checked">Ready to quote</option>
           <option value="quoted">Quote published</option>
+          <option value="customer_confirmed">Customer confirmed</option>
+          <option value="fulfilled">Fulfilled</option>
           <option value="declined">Declined</option>
         </select></label>
         <label>Receipt reference <input type="search" className="rounded-lg border p-2" value={search} onChange={e=>setSearch(e.target.value)} pattern="[A-Fa-f0-9]{12}" maxLength={12}/></label>
@@ -170,7 +173,7 @@ export default function MerchantOrderRequestsPage(){
               <p>{entry.note}</p>
             </li>)}</ol>
           </div>
-          {row.status!=='declined'&&<form onSubmit={event=>review(event,row)} className="mt-4 space-y-3">
+          {!['fulfilled','declined'].includes(row.status)&&<form onSubmit={event=>review(event,row)} className="mt-4 space-y-3">
             <label className="block">Internal note or customer-approved correction
               <textarea className="mt-1 block w-full rounded-lg border p-2" name="note" required maxLength={800}/>
             </label>
@@ -181,7 +184,9 @@ export default function MerchantOrderRequestsPage(){
               <label>Fees ($) <input name="fee" type="number" min="0" step="0.01" className="w-28 rounded border p-2"/></label>
             </fieldset>}
             <div className="flex flex-wrap gap-2">
-              {actions.filter(([value])=>value==='claim'?row.assignedTo!==reviewer:(row.assignedTo===reviewer&&(value!=='quote'||row.status==='availability_checked'))).map(([value,label])=>
+              {actions.filter(([value])=>row.status==='customer_confirmed'
+                ?row.assignedTo===reviewer&&['fulfill','note'].includes(value)
+                :value==='fulfill'?false:value==='claim'?row.assignedTo!==reviewer:(row.assignedTo===reviewer&&(value!=='quote'||row.status==='availability_checked'))).map(([value,label])=>
                 <button type="submit" key={value} value={value} disabled={!!busy||loading} className="min-h-11 rounded-lg border px-3 font-semibold disabled:opacity-50">{label}</button>)}
             </div>
           </form>}

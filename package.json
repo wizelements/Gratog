@@ -46,7 +46,7 @@
     "@radix-ui/react-toast": "^1.2.1",
     "@radix-ui/react-toggle": "^1.1.0",
     "@radix-ui/react-tooltip": "^1.1.2",
-    "@sentry/nextjs": "^8.15.0",
+    "@sentry/nextjs": "11.29.0",
     "@stripe/stripe-js": "^4.0.0",
     "@t3-oss/env-nextjs": "^0.10.1",
     "@types/lodash": "^4.17.7",
@@ -80,8 +80,8 @@
     "react-player": "^2.16.0",
     "react-wrap-balancer": "^1.1.1",
     "redis": "5.11.0",
-    "resend": "^3.5.0",
-    "sharp": "^0.34.5",
+    "resend": "6.51.2",
+    "sharp": "0.35.6",
     "sonner": "^1.5.0",
     "square": "^43.2.1",
     "stripe": "^16.6.0",
@@ -90,8 +90,8 @@
     "tailwindcss-animate": "^1.0.7",
     "twilio": "^5.13.1",
     "usehooks-ts": "^3.1.0",
-    "uuid": "^10.0.0",
-    "zod": "^3.23.8",
+    "uuid": "14.0.3",
+    "zod": "4.6.7",
     "zustand": "^4.5.2"
   },
   "devDependencies": {
@@ -99,19 +99,23 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^2.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "autoprefixer": "^10.4.21",
-    "critters": "^0.0.25",
+    "critters": "npm:beasties@^0.5.7",
     "cross-env": "^7.0.3",
+    "dotenv": "^18.0.10",
     "eslint": "^9",
     "eslint-config-next": "15.5.4",
     "husky": "^9.1.7",
-    "postcss": "^8.5.6",
+    "postcss": "8.5.35",
     "supertest": "^7.0.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5",
-    "vercel": "^52.0.0",
-    "vitest": "^2.1.9"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
-  "description": "Premium e-commerce platform for gratitude-based gifts with Square payments, cron-based campaigns, and multi-currency support"
+  "description": "Premium e-commerce platform for gratitude-based gifts with Square payments, cron-based campaigns, and multi-currency support",
+  "overrides": {
+    "postcss": "8.5.35"
+  }
 }

@@ -182,6 +182,24 @@ it('checks the current session, reads both inboxes, rejects missing CSRF and res
   }));
   expect(await (await afterClose(fresh)).json()).toMatchObject({duplicate:true});
   expect(await (await afterClose({...fresh,messageId:randomUUID()})).json()).toMatchObject({code:'REQUEST_CLOSED'});
+  const acceptedId='nonmarket_order_request_'+'4'.repeat(64);
+  await saveRequest(state.db,{_id:acceptedId,requestHash:'another',customer:{email:'guest@example.invalid'},
+    createdAt:new Date(),merchandiseTotalCents:1599,status:'awaiting_merchant_review',capacityReserved:false,paymentStatus:'not_charged'});
+  const act=(action:string,version:number)=>status(request(orders,both,{...data,requestId:acceptedId,action,version,
+    ...(action==='quote'?{quote:{taxCents:100,feeCents:200}}:{})},key,'PATCH'));
+  for(const [version,action] of ['claim','availability','quote'].entries())expect((await act(action,version)).status).toBe(200);
+  expect((await act('fulfill',3)).status).toBe(409);
+  const accept={action:'confirm',requestId:acceptedId,version:3,totalCents:1899,accept:true};
+  expect((await afterClose({...accept,email:'other@example.invalid'})).status).toBe(404);
+  expect((await afterClose({...accept,totalCents:1})).status).toBe(409);
+  expect((await afterClose({...accept,version:2})).status).toBe(409);
+  expect(await (await afterClose(accept)).json()).toMatchObject({status:'customer_confirmed'});
+  expect(await (await afterClose(accept)).json()).toMatchObject({duplicate:true});
+  expect((await act('fulfill',4)).status).toBe(200);
+  expect((await act('fulfill',5)).status).toBe(409);
+  expect(await (await afterClose({action:'review',requestId:acceptedId})).json()).toMatchObject({status:'fulfilled',quote:{totalCents:1899}});
+  const completed=JSON.parse((await state.db.execute({sql:'SELECT payload FROM tog_order_requests WHERE id=?',args:[acceptedId]})).rows[0].payload);
+  expect(completed).toMatchObject({capacityReserved:false,paymentStatus:'not_charged',reviewVersion:5});
   // Use this same authenticated session to publish and withdraw a dated week.
   await state.db.execute('CREATE TABLE markets (id TEXT PRIMARY KEY, name TEXT, slug TEXT, active INTEGER)');
   await state.db.executeMultiple(await readFile(new URL('../../db/migrations/0031_weekly_menu_model.sql',import.meta.url),'utf8'));

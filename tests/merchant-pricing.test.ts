@@ -6,6 +6,7 @@ import {
 } from '@/lib/merchant-pricing';
 
 describe('merchant-approved pricing cannot regress', () => {
+  it('keeps the disputed Soursop Chai price unapproved',()=>{expect(approvedUnitPriceCents({slug:'soursop-chai-gel'})).toBeNull()});
   it.each([
     ['Strawberry Bliss', 1199],
     ['Supplemint', 1199],
@@ -21,7 +22,7 @@ describe('merchant-approved pricing cannot regress', () => {
     ['Herbal Vibes', 1599],
     ['Elderberry Apple Gel', 3600],
     ['Floral Tide Gel', 3600],
-    ['Soursop Chai Gel', 3600],
+
   ])('%s is priced in integer cents: %i', (name, cents) => {
     expect(approvedUnitPriceCents({ name })).toBe(cents);
   });

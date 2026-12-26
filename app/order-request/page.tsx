@@ -35,23 +35,30 @@ function ReceiptStatus({id,email,confirmed=false}:{id:string;email:string;confir
   const revision=useRef(0);
   const [message,setMessage]=useState('');
   const [checking,setChecking]=useState(false);
-  async function refresh(){
+  const [offer,setOffer]=useState<{version:number;totalCents:number}|null>(null);
+  async function refresh(accept=false){
+    const current=offer;
+    setOffer(null);
     const started=revision.current;
     setChecking(true);
     try{
       const response=await fetch('/api/order-requests/message',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action:'review',requestId:id,email})});
+        body:JSON.stringify({action:accept?'confirm':'review',requestId:id,email,...(accept?{...current,accept:true}:{})})});
       const data=await response.json();
       if(revision.current!==started)return;
-      setCanReply(Boolean(response.ok&&data.success&&data.status!=='declined'));
+      setCanReply(Boolean(response.ok&&data.success&&!['customer_confirmed','fulfilled','declined'].includes(data.status)));
+      if(response.status===409){setMessage('This quote changed. Check the latest status before confirming.');return;}
       if(response.status===429){setMessage('Please wait a minute before checking again.');return;}
       if(response.status===404){setMessage('Check your private receipt code and the email you used.');return;}
       if(!response.ok||!data.success)throw new Error();
       const labels:Record<string,string>={
+        customer_confirmed:'Quote accepted. Wait for pickup or delivery arrangements before traveling.',
+        fulfilled:'Our team recorded fulfillment.',
         declined:'This request was declined.',awaiting_customer_changes:'Our team needs more details. Please contact us below.',
         availability_checked:'Availability checked. A quote is still pending.',quoted:'Your quote is ready.',
       };
       const q=data.quote;
+      if(data.status==='quoted'&&q&&Number.isSafeInteger(data.version))setOffer({version:data.version,totalCents:q.totalCents});
       const dollars=(cents:number)=>'$'+(cents/100).toFixed(2);
       setMessage((labels[data.status]||'Your request is under review.')+
         (q?' Items '+dollars(q.merchandiseCents)+', tax '+dollars(q.taxCents)+', fees '+dollars(q.feeCents)+', total '+dollars(q.totalCents)+'.':'')+
@@ -59,10 +66,12 @@ function ReceiptStatus({id,email,confirmed=false}:{id:string;email:string;confir
     }catch{if(revision.current===started)setMessage('Unable to check this receipt. Try again shortly.');}
     finally{setChecking(false);}
   }
-  return <div><button type="button" className="min-h-11 font-semibold underline" disabled={checking} onClick={refresh}>Check status and quote</button>
+  return <div><button type="button" className="min-h-11 font-semibold underline" disabled={checking} onClick={()=>refresh()}>Check status and quote</button>
     <p role="status">{message}</p>
-    {canReply&&<OrderRequestMessage requestId={id} email={email} onSaved={()=>{
-      revision.current+=1;
+    {offer&&<button type="button" className="my-3 min-h-11 rounded-lg bg-emerald-800 px-4 text-white"
+      disabled={checking} onClick={()=>refresh(true)}>Accept quote of ${(offer.totalCents/100).toFixed(2)} · No charge</button>}
+    {canReply&&!checking&&<OrderRequestMessage requestId={id} email={email} onSaved={()=>{
+      revision.current+=1;setOffer(null);
       setMessage('Note received. Check again for the latest status.');
     }}/>}</div>;
 }
@@ -186,6 +195,11 @@ function RequestForm(){
     } catch(e) {setUncertain(Boolean(attempt.current));setError(e instanceof Error&&e.name!=='TypeError'?e.message:'We couldn’t send your order details. Please try again.');}
     finally {inFlight.current=false;setBusy(false);}
   }
+  if(!ambiguous && initialSlug==='soursop-chai-gel')return <main className="mx-auto max-w-xl p-8">
+    <h1 className="text-2xl font-bold">Ask about Soursop Chai Gel</h1>
+    <p>We’ll confirm the price, size and availability before you decide.</p>
+    <Link className="inline-block py-4 underline" href="/contact?request=product-size&product=soursop-chai-gel#send-message">Ask for price and availability</Link>
+  </main>;
   if(!ambiguous && !carriesSize && !carriesPrice && marketInquiryOnly(initialSlug)) {
     const params=new URLSearchParams({product:initialSlug});
     if(market)params.set('market',market);

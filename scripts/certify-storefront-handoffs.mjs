@@ -117,7 +117,8 @@ try {
     console.log('PASS offline catalog search and reconnect',width);
     await go(page,'/catalog?category=gels');
     const gel=page.getByTestId('enhanced-product-card-soursop-chai-gel');
-    await expect(gel).toContainText('$36.00');
+    await expect(gel).toContainText('Ask for price');
+    await expect(gel).not.toContainText('$36');
     await expect(search).toHaveAttribute('data-connected','true');
     const detail=gel.locator('a[href="/product/soursop-chai-gel"]').first();
     await position(page,detail);
@@ -125,7 +126,8 @@ try {
     await page.waitForURL(url=>url.pathname==='/product/soursop-chai-gel');
     await page.goBack({waitUntil:'domcontentloaded'});
     await page.waitForURL(url=>url.searchParams.get('category')==='gels');
-    await expect(gel).toContainText('$36.00');
+    await expect(gel).toContainText('Ask for price');
+    await expect(gel).not.toContainText('$36');
     await expect(herb).toHaveCount(0);
     console.log('PASS gel detail and Back retained category',width);
     await go(page,'/product/herbal-vibe');

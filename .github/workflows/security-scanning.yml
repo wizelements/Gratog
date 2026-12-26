@@ -20,26 +20,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-
-      - name: Install dependencies
-        run: npm install --non-interactive
-      
-      - name: Check for vulnerabilities
-        run: |
-          echo "## Security Scan Results" >> $GITHUB_STEP_SUMMARY
-          
-          # npm audit for vulnerabilities
-          npm audit --level moderate 2>&1 | tee audit.log || true
-          
-          # Parse results
-          if grep -q "found.*vulnerabilities" audit.log; then
-            echo "⚠️ Found vulnerabilities - review required" >> $GITHUB_STEP_SUMMARY
-            cat audit.log >> $GITHUB_STEP_SUMMARY
-            exit 0
-          else
-            echo "✅ No moderate/high vulnerabilities detected" >> $GITHUB_STEP_SUMMARY
-          fi
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Audit development and production dependencies
+        if: always()
+        run: npm audit --audit-level=moderate
 
   code-quality:
     name: Code Quality & Security Analysis
