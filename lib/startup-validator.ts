@@ -24,18 +24,11 @@ export function validateStartupConfig(): StartupValidationResult {
   debug('🔍 Running startup validation...');
   
   // 1. Database Configuration
-  const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URL;
-  if (!mongoUri) {
-    errors.push('MONGODB_URI is not configured');
-  } else if (!mongoUri.startsWith('mongodb://') && !mongoUri.startsWith('mongodb+srv://')) {
-    errors.push('MONGODB_URI has invalid format');
+  if (isProduction && process.env.VERCEL_ENV !== 'preview' &&
+      (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN)) {
+    errors.push('Turso database credentials are not configured');
   }
-  
-  const dbName = process.env.DATABASE_NAME || process.env.DB_NAME;
-  if (!dbName) {
-    warnings.push('DATABASE_NAME not set, using default');
-  }
-  
+
   // 2. Square Configuration
   try {
     validateSquareConfig();

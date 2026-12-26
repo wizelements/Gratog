@@ -23,7 +23,7 @@ on:
       - 'app/api/order-requests/route.ts'
       - 'lib/commerce/nonmarket-order-request.ts'
       - 'lib/commerce/market-stock-reservations.ts'
-      - 'tests/integration/market-reservation-mongo.test.ts'
+      - 'tests/integration/market-reservation-turso.test.ts'
       - 'components/checkout/SquareMessagesReview.tsx'
       - '.github/workflows/isolated-first-party-order-sandbox.yml'
   workflow_dispatch:
@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   first-party-order:
-    name: Real HTTP orders against disposable MongoDB replica set
+    name: Real HTTP orders against disposable libSQL database
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,22 +43,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci --no-audit --no-fund
-      - name: Start isolated transactional MongoDB
-        run: |
-          docker run -d --rm --name tog-isolated-mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
-          for n in $(seq 1 40); do
-            if docker exec tog-isolated-mongo mongosh --quiet --eval 'db.adminCommand({ping:1})' >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          docker exec tog-isolated-mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
-          for n in $(seq 1 30); do
-            if docker exec tog-isolated-mongo mongosh --quiet --eval 'rs.status().ok' 2>/dev/null | grep -q 1; then break; fi
-            sleep 1
-          done
       - name: Test actual first-party HTTP order persistence
         env:
-          MONGODB_URI: mongodb://127.0.0.1:27017/tog_order_sandbox?replicaSet=rs0
-          MONGO_URL: mongodb://127.0.0.1:27017/tog_order_sandbox?replicaSet=rs0
           JWT_SECRET: locally-isolated-qa-secret-not-for-production
           ORDER_ACCESS_TOKEN_SECRET: locally-isolated-order-token-secret-not-for-production
           ADMIN_API_KEY: local-integration-test-only
@@ -85,7 +71,7 @@ jobs:
             exit 1
           fi
           node scripts/certify-local-order-sandbox.mjs
-          npx vitest run tests/integration/market-reservation-mongo.test.ts --reporter=verbose
+          npx vitest run tests/integration/market-reservation-turso.test.ts --reporter=verbose
           node --test tests/release/request-handoff.node.mjs
           node scripts/certify-storefront-handoffs.mjs
       - name: Archive isolated sandbox results
@@ -98,6 +84,3 @@ jobs:
             test-results/isolated-server.log
           if-no-files-found: warn
           retention-days: 30
-      - name: Stop disposable MongoDB
-        if: always()
-        run: docker rm -f tog-isolated-mongo || true

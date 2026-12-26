@@ -30,7 +30,7 @@ export interface AdminMarket extends MarketLocation {
 }
 
 export interface MarketDocument extends MarketLocation {
-  _id: import('mongodb').ObjectId;
+  _id: string;
   isActive: boolean;
   featured: boolean;
   createdAt: Date;

@@ -3,7 +3,7 @@
  * Database operations for market management
  */
 
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { logger } from '@/lib/logger';
 import type { AdminMarket, MarketDocument, MarketLocation } from './types';

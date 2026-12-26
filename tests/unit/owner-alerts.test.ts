@@ -63,7 +63,7 @@ import {
   formatTelegramMessage,
 } from '@/lib/owner-alerts';
 import { sendEmail } from '@/lib/resend-email';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import { notifySquareTeam } from '@/lib/preorder/square-notifications';
 
 const mockCollection = mockHandles.mockCollection;

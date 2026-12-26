@@ -1,4 +1,4 @@
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { verifySubscriptionAccessToken } from '@/lib/subscription-access';
 

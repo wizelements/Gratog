@@ -9,7 +9,6 @@
 // Load environment variables
 require('dotenv').config();
 
-const { MongoClient } = require('mongodb');
 
 // REST API client
 const SQUARE_ENV = process.env.SQUARE_ENVIRONMENT?.toLowerCase() === 'production' ? 'production' : 'sandbox';
@@ -43,12 +42,8 @@ async function squareFetch(path, options = {}) {
   return json;
 }
 
-// MongoDB connection
 async function connectToDatabase() {
-  const client = new MongoClient(process.env.MONGO_URL);
-  await client.connect();
-  const db = client.db(process.env.DB_NAME || 'taste_of_gratitude');
-  return { client, db };
+  return (await import("./open-turso.mjs")).openTurso();
 }
 
 // Convert cents to dollars
@@ -81,7 +76,7 @@ class CatalogSync {
       console.log('  Environment:', process.env.SQUARE_ENVIRONMENT || 'sandbox');
       console.log('  Location ID:', SQUARE_LOCATION_ID);
       
-      const { client: mongoClient, db } = options.db ? { client: null, db: options.db } : await connectToDatabase();
+      const { client: sqlClient, db } = options.db ? { client: null, db: options.db } : await connectToDatabase();
       
       const objects = [];
       let cursor = undefined;
@@ -125,7 +120,7 @@ class CatalogSync {
         console.warn('   - Empty catalog in Square');
         console.warn('   - Invalid credentials');
         console.warn('   - Location has no items');
-        mongoClient.close();
+        sqlClient.close();
         return;
       }
       
@@ -183,8 +178,8 @@ class CatalogSync {
       console.log('✅ Catalog sync completed');
       console.log(`📈 Stats: ${this.stats.items} items, ${this.stats.variations} variations, ${this.stats.images} images, ${this.stats.errors} errors`);
       
-      if (mongoClient) {
-        mongoClient.close();
+      if (sqlClient) {
+        sqlClient.close();
       }
       
       return this.stats;

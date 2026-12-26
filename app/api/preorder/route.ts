@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Preorder API route
- * POST /api/preorder  — Create preorder (persisted to MongoDB marketorders)
+ * POST /api/preorder  — Create preorder (persisted to Turso marketorders)
  * GET  /api/preorder?orderNumber=PRE-xxx — Look up real preorder (404 if missing)
  */
 
@@ -207,7 +207,7 @@ export async function POST(request: any) {
     });
 
     // Validate against the same live market feed used by the customer screen.
-    // Older route rules used slugs while the live API emits MongoDB ObjectIds.
+    // Older route rules used slugs while the live API emits Turso ObjectIds.
     const selectedMarket = await resolveActivePreorderMarket(data.marketId);
     if (!selectedMarket) {
       return NextResponse.json(
@@ -308,7 +308,7 @@ export async function POST(request: any) {
 
     // The checkout ID is stable across browser retries and is protected by a
     // unique DB index. Queue number, persisted order and all physical stock
-    // components are reserved atomically in one MongoDB transaction.
+    // components are reserved atomically in one Turso transaction.
     const checkoutRequestId = String(data.checkoutRequestId || '').trim();
     if (!/^[a-zA-Z0-9][a-zA-Z0-9:_-]{15,127}$/.test(checkoutRequestId)) {
       return NextResponse.json({ success: false, code: 'CHECKOUT_REQUEST_ID_REQUIRED',
@@ -349,7 +349,7 @@ export async function POST(request: any) {
       imageUrl: item.imageUrl || null,
     }));
 
-    // Persist to MongoDB marketorders collection
+    // Persist to Turso marketorders collection
     let admission;
     try {
       admission = await createCapacityBoundPreorder({
@@ -546,7 +546,7 @@ export async function POST(request: any) {
       };
     }
 
-    logger.info('Preorder persisted to MongoDB', {
+    logger.info('Preorder persisted to Turso', {
       orderNumber: canonicalOrderNumber,
       waitlistNumber,
       marketId: selectedMarket.id,
@@ -615,7 +615,7 @@ export async function POST(request: any) {
 /**
  * Get preorder status
  * GET /api/preorder?orderNumber=PRE-xxx
- * Returns real data from MongoDB — 404 if not found, NO mocks
+ * Returns real data from Turso — 404 if not found, NO mocks
  */
 export async function GET(request: any) {
   try {

@@ -1,0 +1,35 @@
+name: Preorder Local libSQL Load Certification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/preorder/**'
+      - 'app/api/preorder/**'
+      - 'tests/preorder-real-turso-load.test.ts'
+      - 'tests/checkout-atomic-turso-load.test.ts'
+      - 'lib/idempotency.ts'
+      - 'app/api/orders/create/route.js'
+      - '.github/workflows/preorder-real-turso-load.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  turso-load:
+    name: 1000 checkout requests against disposable libSQL ACID transactions
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --include=dev --ignore-scripts
+      - name: Verify 1000 disposable libSQL checkout transactions
+        run: npx vitest run tests/preorder-real-turso-load.test.ts tests/checkout-atomic-turso-load.test.ts --reporter=verbose

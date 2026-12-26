@@ -47,7 +47,7 @@ echo ""
 # 4. Check for environment variables
 echo "🔍 Step 4: Checking environment variables..."
 REQUIRED_VARS=(
-    "MONGO_URL"
+    "TURSO_DATABASE_URL" "TURSO_AUTH_TOKEN"
     "SQUARE_ACCESS_TOKEN"
     "SQUARE_LOCATION_ID"
     "JWT_SECRET"

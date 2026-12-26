@@ -5,7 +5,8 @@
 
 import { describe, test, expect, beforeEach } from 'vitest';
 import { getDb } from '../setup/db.setup';
-import { ObjectId, Document } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
+type Document = Record<string,unknown>;
 
 describe('Rewards Database Operations', () => {
   const testEmail = 'test-rewards@example.com';

@@ -1,4 +1,4 @@
-import mongoose, { Document, Schema } from 'mongoose';
+import { records } from '@/lib/db/records.mjs';
 
 export type OrderStatus = 
   | 'PENDING_PAYMENT'
@@ -20,7 +20,7 @@ export interface IOrderItem {
   subtotal: number;
 }
 
-export interface IMarketOrder extends Document {
+export interface IMarketOrder {
   orderNumber: string;
   marketId: string;
   marketName: string;
@@ -49,58 +49,4 @@ export interface IMarketOrder extends Document {
   updatedAt: Date;
 }
 
-const OrderItemSchema = new Schema<IOrderItem>({
-  productId: { type: String, required: true },
-  name: { type: String, required: true },
-  quantity: { type: Number, required: true },
-  price: { type: Number, required: true },
-  subtotal: { type: Number, required: true },
-});
-
-const MarketOrderSchema = new Schema<IMarketOrder>({
-  orderNumber: { type: String, required: true, unique: true },
-  marketId: { type: String, required: true },
-  marketName: { type: String, required: true },
-  customerName: { type: String, required: true },
-  customerPhone: { type: String, required: true },
-  customerEmail: { type: String },
-  items: [OrderItemSchema],
-  subtotal: { type: Number, required: true },
-  tax: { type: Number, default: 0 },
-  total: { type: Number, required: true },
-  status: { 
-    type: String, 
-    enum: ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PREPARING', 'READY', 'PICKED_UP', 'CANCELLED', 'REFUNDED'],
-    default: 'PENDING_CONFIRMATION'
-  },
-  paymentMethod: { 
-    type: String, 
-    enum: ['SQUARE_ONLINE', 'CASH', 'VENMO', 'PAY_AT_PICKUP'],
-    required: true
-  },
-  paymentStatus: { 
-    type: String, 
-    enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED'],
-    default: 'PENDING'
-  },
-  paymentProvider: { type: String, enum: ['square', 'manual'] },
-  squareOrderId: { type: String },
-  squarePaymentId: { type: String },
-  paymentLinkId: { type: String },
-  paymentUrl: { type: String },
-  amountPaid: { type: Number, default: 0 },
-  balanceDue: { type: Number },
-  estimatedReadyAt: { type: Date },
-  pickedUpAt: { type: Date },
-  notes: { type: String },
-  queuePosition: { type: Number },
-}, {
-  timestamps: true,
-});
-
-// Indexes for performance
-MarketOrderSchema.index({ marketId: 1, status: 1, createdAt: -1 });
-MarketOrderSchema.index({ status: 1, createdAt: -1 });
-MarketOrderSchema.index({ customerPhone: 1 });
-
-export default mongoose.models.MarketOrder || mongoose.model<IMarketOrder>('MarketOrder', MarketOrderSchema);
+export default records('marketorders',{tax:0,status:'PENDING_CONFIRMATION',paymentStatus:'PENDING',amountPaid:0},{orderNumber:1});

@@ -3,7 +3,7 @@ import path from 'path';
 
 /**
  * Vitest configuration for database integration tests
- * These tests require a running MongoDB instance
+ * These tests use a disposable libSQL file
  */
 export default defineConfig({
   test: {

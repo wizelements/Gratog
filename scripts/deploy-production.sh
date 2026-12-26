@@ -54,7 +54,7 @@ yarn build
 
 # 4. Database setup
 print_status "Setting up production database..."
-node scripts/setup-database.js
+node scripts/setup-database-indexes.js --execute
 
 # 5. Create necessary directories
 print_status "Creating production directories..."
@@ -182,7 +182,7 @@ echo ""
 echo "Next steps:"
 echo "1. Upload files to your production server"
 echo "2. Install Node.js 18+ on the server"
-echo "3. Install MongoDB and configure connection"
+echo "3. Configure Turso credentials"
 echo "4. Set up SSL certificate"
 echo "5. Configure reverse proxy (nginx/apache)"
 echo "6. Start the application: npm start"

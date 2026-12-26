@@ -1,20 +1,16 @@
 #!/usr/bin/env node
 /**
- * Isolated first-party order creation sandbox using a disposable local MongoDB
+ * Isolated first-party order creation sandbox using a disposable local libSQL
  * replica set. NO Square token or live merchant credentials; NEVER sends
  * payments. Tests true HTTP route/server persistence, not mocked API calls.
  */
 import { createClient } from '@libsql/client';
 import { isAbsolute } from 'node:path';
-import { MongoClient } from 'mongodb';
+import { tursoStore } from '../lib/db/turso-store.mjs';
 import { randomUUID, createHmac } from 'node:crypto';
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 const url = process.env.BASE_URL || 'http://127.0.0.1:3333';
-const mongoUri = process.env.MONGODB_URI || '';
-if (!/^mongodb:\/\/(?:127\.0\.0\.1|localhost):27017\//.test(mongoUri)) {
-  throw new Error('Refusing order sandbox outside disposable local MongoDB');
-}
 const path = process.env.TOG_DISPOSABLE_REQUEST_DB;
 if (!path || !isAbsolute(path) || !path.endsWith('/requests.db') || /[?#]/.test(path) ||
     process.env.VERCEL_ENV || process.env.TURSO_DATABASE_URL || process.env.TURSO_AUTH_TOKEN ||
@@ -42,11 +38,9 @@ async function post(path, payload, headers={}) {
   return { status: response.status, data: await response.json().catch(() => ({})) };
 }
 
-const client = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 10_000 });
-const evidence = { kind: 'first-party-isolated-libsql-legacy-mongo-real-http', tests: results, pass: false, started: new Date().toISOString() };
+const {db}=tursoStore(requestDb);
+const evidence = { kind: 'first-party-isolated-libsql-real-http', tests: results, pass: false, started: new Date().toISOString() };
 try {
-  await client.connect();
-  const db = client.db();
   await db.collection('orders').deleteMany({ source: 'qa-isolated-sandbox' });
   await db.collection('unified_products').deleteMany({ source: 'qa-isolated-sandbox' });
   await db.collection('customers').deleteMany({ email: /@qa-sandbox\.invalid$/ });
@@ -211,7 +205,7 @@ try {
       confirmedStored?.preorderTermsVersion==='2026-10-31'&&
       !confirmedStored?.squarePaymentId);
 
-  // Out-of-stock customer preorder request: real POST and Mongo persistence,
+  // Out-of-stock customer preorder request: real POST and libSQL persistence,
   // selected fulfillment, explicit terms and no payment authority.
   const futureRequestId=randomUUID();
   const preorderPayload={
@@ -481,22 +475,21 @@ try {
 } catch (err) {
   evidence.error = String(err?.message || err).slice(0,250);
 } finally {
-  requestDb.close();
   evidence.completed = new Date().toISOString();
   evidence.testsPassed = results.filter(x => x.pass).length;
   evidence.testsTotal = results.length;
   try {
-    // Test artifacts exist outside Mongo; dispose all QA data after readback.
-    await client.db().collection('orders').deleteMany({ source:'qa-isolated-sandbox' });
-    await client.db().collection('fresh_batch_requests').deleteMany({ email: /@qa-sandbox\.invalid$/ });
-    await client.db().collection('customers').deleteMany({ email: /@qa-sandbox\.invalid$/ });
-    await client.db().collection('unified_products').deleteMany({ source:'qa-isolated-sandbox' });
-    await client.db().collection('inventory').deleteMany({ source:'qa-isolated-sandbox' });
-    await client.db().collection('nonmarket_order_requests').deleteMany({ 'customer.email': /@qa-sandbox\\.invalid$/ });
-    await client.db().collection('preorder_requests').deleteMany({ 'customer.email': /@qa-sandbox\\.invalid$/ });
-    await client.db().collection('email_sends').deleteMany({ customerEmail: 'preorder@qa-sandbox.invalid' });
-    await client.db().collection('idempotency_keys').deleteMany({ key: /^tog-sbx-/ });
-    await client.close();
+    // Test artifacts exist outside libSQL; dispose all QA data after readback.
+    await db.collection('orders').deleteMany({ source:'qa-isolated-sandbox' });
+    await db.collection('fresh_batch_requests').deleteMany({ email: /@qa-sandbox\.invalid$/ });
+    await db.collection('customers').deleteMany({ email: /@qa-sandbox\.invalid$/ });
+    await db.collection('unified_products').deleteMany({ source:'qa-isolated-sandbox' });
+    await db.collection('inventory').deleteMany({ source:'qa-isolated-sandbox' });
+    await db.collection('nonmarket_order_requests').deleteMany({ 'customer.email': /@qa-sandbox\\.invalid$/ });
+    await db.collection('preorder_requests').deleteMany({ 'customer.email': /@qa-sandbox\\.invalid$/ });
+    await db.collection('email_sends').deleteMany({ customerEmail: 'preorder@qa-sandbox.invalid' });
+    await db.collection('idempotency_keys').deleteMany({ key: /^tog-sbx-/ });
+    requestDb.close();
   } catch { evidence.cleanup = 'failed; disposable DB is destroyed with CI container'; }
   mkdirSync('test-results',{recursive:true});
   writeFileSync('test-results/isolated-order-sandbox.json',JSON.stringify(evidence,null,2));

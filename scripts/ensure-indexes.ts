@@ -1,17 +1,8 @@
 // scripts/ensure-indexes.ts
 // Run: npx tsx scripts/ensure-indexes.ts
-import { MongoClient } from 'mongodb';
-
-const MONGO_URL = process.env.MONGODB_URI || process.env.MONGO_URL;
-
+import { connectToDatabase } from "../lib/db-optimized";
 async function ensureIndexes() {
-  if (!MONGO_URL) {
-    console.error('MONGODB_URI not set');
-    process.exit(1);
-  }
-
-  const client = await MongoClient.connect(MONGO_URL);
-  const db = client.db();
+  const { db } = await connectToDatabase();
 
   console.log('Creating indexes...');
 
@@ -56,7 +47,6 @@ async function ensureIndexes() {
   console.log('  ✅ marketorders.userId+createdAt');
 
   console.log('\nAll indexes created successfully!');
-  await client.close();
 }
 
 ensureIndexes().catch(err => { console.error(err); process.exit(1); });

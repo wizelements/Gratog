@@ -19,7 +19,7 @@ interface HealthStatus {
   checks: {
     server: boolean;
     database: boolean;
-    databaseProvider: 'mongodb';
+    databaseProvider: 'turso';
     memory: {
       used: number;
       total: number;
@@ -107,7 +107,7 @@ export async function GET() {
       checks: {
         server: true,
         database: databaseHealthy,
-        databaseProvider: 'mongodb',
+        databaseProvider: 'turso',
         memory: {
           used: Math.round(usedMemory / 1024 / 1024),
           total: Math.round(totalMemory / 1024 / 1024),
@@ -139,7 +139,7 @@ export async function GET() {
       checks: {
         server: true,
         database: false,
-        databaseProvider: 'mongodb',
+        databaseProvider: 'turso',
         memory: {
           used: 0,
           total: 0,

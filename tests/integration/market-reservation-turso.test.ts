@@ -1,22 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { MongoClient } from 'mongodb';
+import { disposableStore } from '../setup/turso';
 import { randomUUID } from 'node:crypto';
 import {
   reserveMarketItems, releaseMarketHold,
 } from '@/lib/commerce/market-stock-reservations';
 
-const uri=process.env.MONGODB_URI || '';
-const isolated=uri.startsWith('mongodb://127.0.0.1:27017/')&&
-  uri.includes('replicaSet=rs0');
-const run=isolated?it:it.skip;
+const run=it;
 
-describe('Market multi-item stock holds: real disposable MongoDB transactions',()=>{
+describe('Market multi-item stock holds: real disposable libSQL transactions',()=>{
   run('cannot oversell a market bottle, supports retry and release',async()=>{
-    const client=new MongoClient(uri,{serverSelectionTimeoutMS:8000});
-    const dbName='tog_market_hold_'+randomUUID().replaceAll('-','').slice(0,16);
+    const {client,db,close}=disposableStore();
     process.env.MARKET_QR_CHECKOUT_RELEASE_CERTIFIED='true'; // TEST PROCESS ONLY
-    await client.connect();
-    const db=client.db(dbName);
     try {
       const now=new Date();
       const squareRows=[
@@ -57,8 +51,7 @@ describe('Market multi-item stock holds: real disposable MongoDB transactions',(
       expect(another.status).toBe('held');
       expect(await db.collection('market_reservations').countDocuments({status:'held'})).toBe(1);
     } finally {
-      await db.dropDatabase();
-      await client.close();
+      close();
       delete process.env.MARKET_QR_CHECKOUT_RELEASE_CERTIFIED;
     }
   },30000);

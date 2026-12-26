@@ -1,5 +1,5 @@
 /**
- * Initialize MongoDB Indexes for Rewards System
+ * Initialize Turso Indexes for Rewards System
  * 
  * Run once after deployment:
  * node scripts/initialize-rewards-indexes.js

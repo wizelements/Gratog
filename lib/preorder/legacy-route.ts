@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Preorder API route
- * POST /api/preorder  — Create preorder (persisted to MongoDB marketorders)
+ * POST /api/preorder  — Create preorder (persisted to Turso marketorders)
  * GET  /api/preorder?orderNumber=PRE-xxx — Look up real preorder (404 if missing)
  */
 
@@ -187,7 +187,7 @@ export async function POST(request: any) {
     });
 
     // Validate against the same live market feed used by the customer screen.
-    // Older route rules used slugs while the live API emits MongoDB ObjectIds.
+    // Older route rules used slugs while the live API emits Turso ObjectIds.
     const selectedMarket = await resolveActivePreorderMarket(data.marketId);
     if (!selectedMarket) {
       return NextResponse.json(
@@ -286,7 +286,7 @@ export async function POST(request: any) {
       year: 'numeric',
     });
 
-    // Atomic waitlist number from MongoDB
+    // Atomic waitlist number from Turso
     const { waitlistNumber, counter } = await getNextWaitlistNumber(
       selectedMarket.id,
       marketConfig.prefix,
@@ -308,7 +308,7 @@ export async function POST(request: any) {
       imageUrl: item.imageUrl || null,
     }));
 
-    // Persist to MongoDB marketorders collection
+    // Persist to Turso marketorders collection
     const dbOrder = await createPreorder({
       orderNumber,
       waitlistNumber,
@@ -417,7 +417,7 @@ export async function POST(request: any) {
       };
     }
 
-    logger.info('Preorder persisted to MongoDB', {
+    logger.info('Preorder persisted to Turso', {
       orderNumber,
       waitlistNumber,
       marketId: selectedMarket.id,
@@ -486,7 +486,7 @@ export async function POST(request: any) {
 /**
  * Get preorder status
  * GET /api/preorder?orderNumber=PRE-xxx
- * Returns real data from MongoDB — 404 if not found, NO mocks
+ * Returns real data from Turso — 404 if not found, NO mocks
  */
 export async function GET(request: any) {
   try {

@@ -1,20 +1,16 @@
-/** Live ACID Mongo replica-set deduplication contract, isolated GitHub CI only. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MongoClient } from 'mongodb';
+import { disposableStore } from './setup/turso';
 import { randomUUID } from 'node:crypto';
 import { withAtomicIdempotencyClaim } from '@/lib/idempotency';
 
-const URI=process.env.PREORDER_TEST_MONGO_URI;
-const suite=URI?describe:describe.skip;
-suite('real Mongo checkout idempotency concurrency',()=>{
-  let client:MongoClient, db:any;
+const suite=describe;
+suite('libSQL checkout idempotency concurrency',()=>{
+  let db:any, close:()=>void;
   const fingerprint='c'.repeat(64);
   beforeAll(async()=>{
-    client=new MongoClient(URI!,{maxPoolSize:50});
-    await client.connect();
-    db=client.db('tog_idem_cert_'+randomUUID().replaceAll('-',''));
+    ({db,close}=disposableStore());
   },20000);
-  afterAll(async()=>{if(client){await db.dropDatabase();await client.close()}},20000);
+  afterAll(()=>close());
   it('1,000 overlapping identical checkout requests execute one database order insertion',async()=>{
     const claimId=randomUUID();
     let actualCreates=0;
@@ -35,7 +31,7 @@ suite('real Mongo checkout idempotency concurrency',()=>{
     const count=await db.collection('orders').countDocuments({});
     const replay=await withAtomicIdempotencyClaim(db.collection('idempotency_keys'),claimId,
       async()=>{throw new Error('must never duplicate')},86400,fingerprint);
-    console.log('CHECKOUT_ATOMIC_REAL_MONGO_LOAD',JSON.stringify({
+    console.log('CHECKOUT_ATOMIC_REAL_TURSO_LOAD',JSON.stringify({
       attempted:1000,orderCreates:actualCreates,orders:count,replayId:replay.id,
       accepted:admitted.length,processingOrRejected:rejected.length,
       unexpected:unexpected.length,wallMs:Date.now()-started,

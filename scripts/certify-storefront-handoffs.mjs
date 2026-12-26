@@ -17,8 +17,7 @@ const localPath=env.TOG_DISPOSABLE_REQUEST_DB;
 const forbidden=['VERCEL','VERCEL_ENV','TURSO_DATABASE_URL','TURSO_AUTH_TOKEN','TURSO_STAGING_AUTH_TOKEN',
   'TURSO_STAGING_DATABASE_URL','RESEND_API_KEY','SQUARE_ACCESS_TOKEN','SQUARE_PRODUCTION_ACCESS_TOKEN'];
 if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONMENT!=='sandbox' ||
-   !/^mongodb:\/\/127\.0\.0\.1:27017\/tog_order_sandbox(?:\?|$)/.test(env.MONGODB_URI||'') ||
-   env.MONGO_URL!==env.MONGODB_URI || !env.GITHUB_ACTIONS ||
+   !env.GITHUB_ACTIONS ||
    !localPath || forbidden.some(key=>env[key]) || !(await realpath(localPath)).startsWith(await realpath(tmpdir())+sep) ||
    !localPath.endsWith('/requests.db') || (await realpath(localPath))!==localPath || /[?#]/.test(localPath)) {
   throw Error('Refusing browser QA outside the disposable loopback job');

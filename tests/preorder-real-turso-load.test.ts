@@ -1,18 +1,12 @@
-/**
- * Real MongoDB replica-set, ACID and unique-index concurrency acceptance.
- * Runs only in the isolated, disposable CI replica set configured by the
- * accompanying certification workflow. Never contacts merchant databases.
- */
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { MongoClient } from 'mongodb';
+import { disposableStore } from './setup/turso';
 import { randomUUID } from 'node:crypto';
 import {
   createCapacityBoundPreorder, releaseCapacityAfterDefinitiveLinkFailure,
   capacityKey, fingerprintPreorder, CapacityError, claimPreorderPaymentLinkCreation,
 } from '@/lib/preorder/capacity';
 
-const URI = process.env.PREORDER_TEST_MONGO_URI;
-const suite = URI ? describe : describe.skip;
+const suite = describe;
 const DAY = '2026-10-26';
 const MARKET = 'market1';
 const CAPPED = 125;
@@ -20,16 +14,12 @@ const TOTAL = 1000;
 const PARALLEL = 32;
 const key = (sku: string) => capacityKey(MARKET, DAY, sku);
 
-suite('real replica-set preorder load certification', () => {
-  let client: MongoClient;
+suite('libSQL preorder load certification', () => {
+  let client:any, close:()=>void;
   let db: any;
-  let databaseName = '';
   let warmAt = 0;
   beforeAll(async () => {
-    client = new MongoClient(URI!, { maxPoolSize: 48, serverSelectionTimeoutMS: 15000 });
-    await client.connect();
-    databaseName = 'tog_preorder_cert_' + randomUUID().replaceAll('-', '');
-    db = client.db(databaseName);
+    ({client,db,close}=disposableStore());
     await db.collection('marketorders').createIndex({ checkoutRequestId: 1 }, {
       unique: true, partialFilterExpression: { checkoutRequestId: { $type: 'string' } },
       name: 'idx_marketorders_checkout_request',
@@ -45,12 +35,7 @@ suite('real replica-set preorder load certification', () => {
     ]);
     warmAt = Date.now();
   }, 30000);
-  afterAll(async () => {
-    if (client) {
-      try { if (databaseName) await client.db(databaseName).dropDatabase(); }
-      finally { await client.close(); }
-    }
-  }, 30000);
+  afterAll(()=>close());
 
   function place(i: number, demand = [
     { sku: 'preorder_slot', quantity: 1 }, { sku: 'strawberry', quantity: 1 },
@@ -68,7 +53,7 @@ suite('real replica-set preorder load certification', () => {
     });
   }
 
-  it('admits at most 125 of 1,000 requests under real multi-client transaction contention', async () => {
+  it('admits at most 125 of 1,000 requests under real concurrent transaction contention', async () => {
     let next = 0;
     const outcomes: Array<{ success: boolean; queue?: number; code?: string; ms: number }> = [];
     const workers = Array.from({ length: PARALLEL }, async () => {
@@ -98,7 +83,7 @@ suite('real replica-set preorder load certification', () => {
     const counters = await db.collection('market_counters').findOne({ _id: MARKET + '-' + DAY });
     const latencies = outcomes.map(x => x.ms).sort((a, b) => a - b);
     const p95 = latencies[Math.floor(latencies.length * 0.95)] || 0;
-    console.log('PREORDER_REAL_MONGO_LOAD_RESULT', JSON.stringify({
+    console.log('PREORDER_REAL_TURSO_LOAD_RESULT', JSON.stringify({
       attempted: TOTAL, concurrency: PARALLEL,
       admitted: successful.length, denied: denied.length,
       unexpected: unexpected.map(x => x.code).slice(0, 12),

@@ -257,7 +257,7 @@ if (packageJson.dependencies?.['next-sitemap'] || packageJson.devDependencies?.[
 }
 
 for (const envName of [
-  'MONGODB_URI',
+  'TURSO_DATABASE_URL', 'TURSO_AUTH_TOKEN',
   'SQUARE_ACCESS_TOKEN',
   'SQUARE_APPLICATION_ID',
   'SQUARE_LOCATION_ID',

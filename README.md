@@ -46,7 +46,7 @@ flowchart LR
 | UI | React 19 RC, Tailwind CSS, Radix UI |
 | Commerce | Square SDK is present; Stripe libraries also exist in the dependency surface |
 | Communications | Resend + Twilio |
-| Data | MongoDB/Mongoose plus Redis/Upstash-related integrations in the current dependency surface |
+| Data | Turso (libSQL) for persistence, with optional Redis caching |
 | Observability | Sentry + dedicated health/performance workflows |
 | Testing | Vitest, Playwright, route-governance, smoke/integration/payment-oriented workflow coverage |
 | Delivery | Vercel configuration plus deployment/post-deploy workflows |

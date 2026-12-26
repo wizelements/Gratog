@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 
 const connectToDatabaseMock = vi.fn();
 const sendReviewConfirmationMock = vi.fn();

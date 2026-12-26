@@ -20,7 +20,7 @@
 
 import { connectToDatabase } from '@/lib/db-optimized';
 import { logger } from '@/lib/logger';
-import { ObjectId, type Db } from 'mongodb';
+import { RecordId as ObjectId } from './db/turso-store.mjs';
 
 export type OwnerAlertSeverity = 'info' | 'warning' | 'critical';
 export type OwnerAlertChannel = 'telegram' | 'email' | 'all';
@@ -75,7 +75,7 @@ export async function enqueueOwnerAlert(
   options: { maxAttempts?: number } = {}
 ): Promise<QueueItem> {
   const { db } = await connectToDatabase();
-  const collection = (db as Db).collection<QueueItem>(COLLECTION);
+  const collection = db.collection(COLLECTION);
   const ts = now();
 
   const upsertDoc: Omit<QueueItem, '_id' | 'updatedAt'> = {
@@ -120,8 +120,8 @@ export async function enqueueOwnerAlert(
  */
 export async function fetchPendingOwnerAlerts(limit = 10): Promise<QueueItem[]> {
   const { db } = await connectToDatabase();
-  return (db as Db)
-    .collection<QueueItem>(COLLECTION)
+  return db
+    .collection(COLLECTION)
     .find({ status: { $in: ['pending', 'failed'] } })
     .sort({ severity: 1, createdAt: 1 })
     .limit(limit)
@@ -133,7 +133,7 @@ export async function fetchPendingOwnerAlerts(limit = 10): Promise<QueueItem[]> 
  */
 export async function claimAlert(id: ObjectId): Promise<boolean> {
   const { db } = await connectToDatabase();
-  const result = await (db as Db).collection<QueueItem>(COLLECTION).updateOne(
+  const result = await db.collection(COLLECTION).updateOne(
     { _id: id, status: { $in: ['pending', 'failed'] } },
     { $set: { status: 'sending', updatedAt: now() }, $inc: { attempts: 1 } }
   );
@@ -148,7 +148,7 @@ export async function markAlertSent(
   result: Record<string, unknown>
 ): Promise<void> {
   const { db } = await connectToDatabase();
-  await (db as Db).collection<QueueItem>(COLLECTION).updateOne(
+  await db.collection(COLLECTION).updateOne(
     { _id: id },
     {
       $set: {
@@ -174,7 +174,7 @@ export async function markAlertFailed(
   const errorMessage = error instanceof Error ? error.message : String(error);
   const isDeadLetter = item.attempts >= item.maxAttempts;
 
-  await (db as Db).collection<QueueItem>(COLLECTION).updateOne(
+  await db.collection(COLLECTION).updateOne(
     { _id: id },
     {
       $set: {
@@ -199,9 +199,9 @@ export async function markAlertFailed(
  */
 export async function getOwnerAlertQueueStats(): Promise<Record<OwnerAlertStatus | string, number>> {
   const { db } = await connectToDatabase();
-  const docs = await (db as Db)
-    .collection<QueueItem>(COLLECTION)
-    .aggregate<{ _id: OwnerAlertStatus; count: number }>([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+  const docs: { _id: OwnerAlertStatus; count: number }[] = await db
+    .collection(COLLECTION)
+    .aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
     .toArray();
   return Object.fromEntries(docs.map((d) => [d._id, d.count]));
 }

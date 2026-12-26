@@ -3,7 +3,7 @@
  * Database operations for menu management
  */
 
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { logger } from '@/lib/logger';
 import type { AdminMenu, MenuDocument } from './types';

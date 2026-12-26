@@ -1,4 +1,4 @@
-import mongoose, { Document, Schema } from 'mongoose';
+import { records } from '@/lib/db/records.mjs';
 
 export interface IInventoryItem {
   productId: string;
@@ -11,7 +11,7 @@ export interface IInventoryItem {
   category?: string;
 }
 
-export interface IDailyInventory extends Document {
+export interface IDailyInventory {
   marketId: string;
   marketName: string;
   date: Date;
@@ -24,32 +24,5 @@ export interface IDailyInventory extends Document {
   updatedAt: Date;
 }
 
-const InventoryItemSchema = new Schema<IInventoryItem>({
-  productId: { type: String, required: true },
-  name: { type: String, required: true },
-  sku: { type: String },
-  initialQuantity: { type: Number, default: 0 },
-  soldCount: { type: Number, default: 0 },
-  isSoldOut: { type: Boolean, default: false },
-  price: { type: Number, required: true },
-  category: { type: String },
-});
-
-const DailyInventorySchema = new Schema<IDailyInventory>({
-  marketId: { type: String, required: true },
-  marketName: { type: String, required: true },
-  date: { type: Date, required: true },
-  items: [InventoryItemSchema],
-  isClosed: { type: Boolean, default: false },
-  totalRevenue: { type: Number, default: 0 },
-  totalOrders: { type: Number, default: 0 },
-  notes: { type: String },
-}, {
-  timestamps: true,
-});
-
-// Compound index for quick lookup
-DailyInventorySchema.index({ marketId: 1, date: 1 });
-DailyInventorySchema.index({ date: 1, isClosed: 1 });
-
-export default mongoose.models.DailyInventory || mongoose.model<IDailyInventory>('DailyInventory', DailyInventorySchema);
+export default records('dailyinventories',{isClosed:false,totalRevenue:0,totalOrders:0},{marketId:1,date:1},
+  (doc:any)=>({...doc,items:doc.items.map((item:any)=>({initialQuantity:0,soldCount:0,isSoldOut:false,...item}))}));
