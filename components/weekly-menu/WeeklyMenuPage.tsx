@@ -62,7 +62,7 @@ export default function WeeklyMenuPage({ markets, weeklyProducts, title, dateRan
               {title}
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90 sm:text-xl">
-              {market==='serenbe'?SERENBE_PICKUP:'We’ll confirm availability, price and pickup details.'} Sending a question won’t reserve a bottle or charge you.
+              We’ll confirm availability, price and pickup details. Sending a question won’t reserve a bottle or charge you.
             </p>
             <div className="mt-8 grid gap-3 sm:flex sm:flex-wrap">
               <Button asChild className="h-14 rounded-full bg-white px-8 text-base font-bold text-emerald-950 hover:bg-emerald-50">
