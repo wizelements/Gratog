@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { marketInquiryOnly } from '@/lib/commerce/request-options';
 import { createHash } from 'node:crypto';
-import { connectToDatabase } from '@/lib/db-optimized';
+import { requestDatabase } from '@/lib/commerce/request-database.mjs';
+import { ensureRequests, saveRequest, setReceiptStatus } from '@/lib/commerce/turso-requests.mjs';
+import { acknowledgeRequest, alertRequestOwner } from '@/lib/commerce/request-notifications';
+import { marketInquiryOnly } from '@/lib/commerce/request-options';
 import { rateLimitByIp } from '@/lib/rate-limit';
-import { sendOwnerAlert } from '@/lib/owner-alerts';
 import { verifiedSquareSmsHref } from '@/lib/square-messages-contact';
-import { sendPreorderRequestAcknowledgement } from '@/lib/preorder/customer-acknowledgement';
 import {
   OrderRequestValidationError,
   validatedRequest,
@@ -54,16 +54,14 @@ export async function POST(request: NextRequest) {
     createdAt: new Date(),
   };
   try {
-    const { db } = await connectToDatabase();
-    const collection = db.collection('nonmarket_order_requests');
-    const existing = await collection.findOne({ _id: id });
-    if (existing) {
-      if (existing.requestHash !== immutableHash) return fail('IDEMPOTENCY_CONFLICT',
-        'The request has changed. Start a new order request.', 409);
+    const db = requestDatabase();
+    await ensureRequests(db);
+    const saved = await saveRequest(db, record);
+    if (saved.conflict) return fail('IDEMPOTENCY_CONFLICT', 'The request has changed. Start a new order request.', 409);
+    if (!saved.inserted) {
       return NextResponse.json({
-        success:true, requestId:id, status:existing.status,
-        items:draft.items, merchandiseTotalCents:draft.merchandiseTotalCents,
-        paymentStatus: 'not_charged',
+        success:true, requestId:id, status:saved.status, paymentStatus:'not_charged',
+        merchandiseTotalCents:draft.merchandiseTotalCents, items:draft.items,
         squareTextUsPage:verifiedSquareTextUsPage(process.env.SQUARE_TEXT_US_HOSTED_URL),
         squareSmsHref:verifiedSquareSmsHref(process.env.SQUARE_MESSAGES_DEDICATED_NUMBER,
           process.env.SQUARE_MESSAGES_NUMBER_VERIFIED, id.slice(-12)),
@@ -71,67 +69,18 @@ export async function POST(request: NextRequest) {
       }, {headers});
     }
 
-    try { await collection.insertOne(record); } catch (error: any) {
-      if (error?.code !== 11000) throw error;
-      const collision = await collection.findOne({ _id: id });
-      if (!collision || collision.requestHash !== immutableHash)
-        return fail('IDEMPOTENCY_CONFLICT', 'Start a new order request.', 409);
-      return NextResponse.json({
-        success:true, requestId:id, status:collision.status,
-        items:draft.items, merchandiseTotalCents:draft.merchandiseTotalCents,
-        paymentStatus:'not_charged',
-        squareTextUsPage:verifiedSquareTextUsPage(process.env.SQUARE_TEXT_US_HOSTED_URL),
-        squareSmsHref:verifiedSquareSmsHref(process.env.SQUARE_MESSAGES_DEDICATED_NUMBER,
-          process.env.SQUARE_MESSAGES_NUMBER_VERIFIED, id.slice(-12)),
-        message:'This order request was already received. No charge was made.',
-      }, {headers});
-    }
-
-    let emailStatus: 'sent_to_provider' | 'unavailable' = 'unavailable';
-    try {
-      const ack = await sendPreorderRequestAcknowledgement({
-        _id:id, productName:'Bottled products', quantity:draft.totalUnits,
-        items:draft.items.map(line => ({ name:line.name, quantity:line.quantity })),
-        customer:draft.customer,
-        fulfillmentType:draft.fulfillmentType,
-      });
-      emailStatus = ack.status;
-      await collection.updateOne({_id:id}, {$set:{
-        'customerContact.email.status': ack.status,
-        'customerContact.email.provider': ack.provider,
-        'customerContact.email.messageId': ack.status === 'sent_to_provider' ? ack.messageId : null,
-        'customerContact.email.deliveryVerified':false,
-        'customerContact.email.attemptedAt':new Date(),
-      }});
-    } catch {
-      await collection.updateOne({_id:id}, {$set:{
-        'customerContact.email.status':'unavailable',
-        'customerContact.email.deliveryVerified':false,
-        'customerContact.email.attemptedAt':new Date(),
-      }}).catch(() => undefined);
-    }
-
-    try {
-      await sendOwnerAlert({
-        sourceEventId:id,
-        category:'fresh_batch',
-        severity:emailStatus === 'unavailable' ? 'warning':'info',
-        title:emailStatus === 'unavailable'
-          ? 'CUSTOMER CONTACT NEEDS ATTENTION — new website order request'
-          : 'New multi-item website order request',
-        body:'Request ' + id.slice(-12) + ' / ' + draft.items.map(x => `${x.quantity} × ${x.name}`).join(', ') +
-          ' / ' + draft.fulfillmentType + ' / not charged. Confirm capacity and exact fees, then contact customer in Square Messages.',
-        actionUrl:'https://tasteofgratitude.shop/admin/nonmarket-orders',
-        channel:'all',
-        eventAt:new Date().toISOString(),
-        metadata:{requestId:id,fulfillmentType:draft.fulfillmentType,items:draft.items.length},
-      });
-    } catch { /* persist request even when merchant notifications need retry */ }
+    const [messageId] = await Promise.all([
+      acknowledgeRequest(id, draft).catch(() => null),
+      alertRequestOwner(id).catch(() => undefined),
+    ]);
+    const emailStatus = messageId ? 'sent_to_provider' : 'unavailable';
+    await setReceiptStatus(db, id, {status:emailStatus, provider:messageId ? 'resend' : null, messageId}).catch(() => undefined);
 
     return NextResponse.json({
       success:true,
-      requestId:id, items:draft.items,
+      requestId:id,
       merchandiseTotalCents:draft.merchandiseTotalCents,
+      items:draft.items,
       status:draft.status,
       paymentStatus:'not_charged',
       emailStatus,

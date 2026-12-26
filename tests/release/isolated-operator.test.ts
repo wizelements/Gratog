@@ -1,0 +1,123 @@
+import { expect, it, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
+import bcrypt from 'bcryptjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+// Only the two network constructors are replaced with a shared disposable db.
+// Exercise real bcrypt, JWT, Edge session checks, Node routes and persistence.
+const state = vi.hoisted(() => ({ db: null as any, node: vi.fn(), edge: vi.fn() }));
+vi.mock('@libsql/client', () => ({ createClient: state.node }));
+vi.mock('@libsql/client/web', () => ({ createClient: state.edge }));
+vi.mock('@/lib/auth/unified-admin', () => ({})); // Unused legacy re-exports
+import { middleware } from '@/middleware';
+import { certificationUrl, previewBinding } from '@/lib/commerce/preview-binding.mjs';
+import { requestDatabase } from '@/lib/commerce/request-database.mjs';
+import { getTursoAdminClient } from '@/lib/auth/turso-admin-store.mjs';
+import { sendTursoAdminResetEmail } from '@/lib/auth/turso-admin-mailer.mjs';
+import { POST as login } from '@/app/api/admin/auth/login/route';
+import { GET as me } from '@/app/api/admin/auth/me/route';
+import { GET as csrf } from '@/app/api/admin/auth/csrf/route';
+import { POST as logout } from '@/app/api/admin/auth/logout/route';
+import { POST as reset } from '@/app/api/admin/auth/reset-password/route';
+import { GET as inbox } from '@/app/api/admin/contact-messages/route';
+import { GET as list, PATCH as status } from '@/app/api/admin/nonmarket-order-requests/route';
+import { ensureContactInbox, saveContactMessage } from '@/lib/contact/turso-inbox.mjs';
+import { ensureRequests, saveRequest } from '@/lib/commerce/turso-requests.mjs';
+
+const account = { email: 'test-operator@example.invalid', password: randomUUID() };
+const env = { VERCEL_ENV:'preview', DATABASE_PROVIDER:'turso', SQUARE_ENVIRONMENT:'sandbox',
+  TURSO_STAGING_DATABASE_URL:certificationUrl, TURSO_STAGING_AUTH_TOKEN:randomUUID(),
+  JWT_SECRET:randomUUID(), SQUARE_MOCK_MODE:'false' };
+const id = 'nonmarket_order_request_' + '3'.repeat(64);
+const noNetwork = vi.fn(() => { throw Error('Network disabled'); });
+function request(path: string, cookie = '', data?: unknown, token?: string, method = 'POST') {
+  return new NextRequest('https://example.invalid/api/admin/'+path, { method: data ? method : 'GET',
+    headers:{cookie,'content-type':'application/json',...(token ? {'x-csrf-token':token} : {})},
+    ...(data ? {body:JSON.stringify(data)} : {}) });
+}
+
+let directory:string;
+beforeAll(async () => {
+  const real = await vi.importActual<typeof import('@libsql/client')>('@libsql/client');
+  directory = await mkdtemp(join(tmpdir(),'tog-operator-'));
+  const db = state.db = real.createClient({url:'file:'+join(directory,'operator.db').replaceAll('\\','/')});
+  state.node.mockImplementation(() => db);
+  state.edge.mockImplementation(() => db);
+  await db.execute('CREATE TABLE tog_admin_users (id TEXT PRIMARY KEY, email TEXT, name TEXT, role TEXT, password_hash TEXT, is_active INTEGER, session_version INTEGER, must_change_password INTEGER, last_login_at INTEGER)');
+  await db.execute('CREATE TABLE tog_admin_audit (id TEXT PRIMARY KEY, admin_id TEXT, action TEXT, occurred_at INTEGER, metadata_json TEXT)');
+  await db.execute({sql:'INSERT INTO tog_admin_users VALUES (?,?,?,?,?,1,1,0,NULL)',args:['qa',account.email,'Test operator','admin',await bcrypt.hash(account.password,6)]});
+  await ensureContactInbox(db);
+  await ensureRequests(db);
+  await saveContactMessage(db,{id:randomUUID(),name:'Test',email:'guest@example.invalid',subject:'Inquiry',message:'64 oz at Serenbe',createdAt:Date.now()});
+  await saveRequest(db,{_id:id, requestHash:'fixture', createdAt:new Date(), merchandiseTotalCents:1599,
+    status:'awaiting_merchant_review',capacityReserved:false,paymentStatus:'not_charged'});
+});
+afterAll(async () => {
+  state.db?.close();
+  if (directory) await rm(directory,{recursive:true,force:true,maxRetries:5});
+});
+beforeEach(() => {
+  for (const key of ['TURSO_DATABASE_URL','TURSO_AUTH_TOKEN','TOG_DISPOSABLE_REQUEST_DB','MONGODB_URI','MONGO_URL']) vi.stubEnv(key,undefined);
+  for (const [key,val] of Object.entries(env)) vi.stubEnv(key,val);
+  vi.stubGlobal('fetch', noNetwork);
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); expect(noNetwork).not.toHaveBeenCalled(); });
+
+it('rejects mixed bindings and lookalike hosts before opening a client', async () => {
+  for (const extra of [{TURSO_DATABASE_URL:'libsql://example.invalid'},{TURSO_AUTH_TOKEN:'fixture'},
+    {TURSO_STAGING_DATABASE_URL:certificationUrl+'.example.invalid'},{TURSO_STAGING_DATABASE_URL:'libsql://staging.invalid'},
+    {SQUARE_ENVIRONMENT:'production'},{TURSO_STAGING_AUTH_TOKEN:''},{SQUARE_MOCK_MODE:'true'},{MONGODB_URI:'fixture'}]) {
+    expect(()=>previewBinding({...env,...extra})).toThrow('ISOLATED_TURSO_REQUIRED');
+  }
+  expect(()=>getTursoAdminClient()).toThrow('PREVIEW_REQUIRES_ISOLATION');
+  vi.stubEnv('TURSO_AUTH_TOKEN','fixture');
+  expect((await login(request('auth/login','',account))).status).toBe(503);
+  vi.stubEnv('TURSO_AUTH_TOKEN',undefined);
+  vi.stubEnv('JWT_SECRET','');
+  expect((await login(request('auth/login','',account))).status).toBe(503);
+  expect(state.node).not.toHaveBeenCalled();
+  expect(state.edge).not.toHaveBeenCalled();
+});
+it('rejects reset initiation and completion on a preview, even with a mail key',async () => {
+  vi.stubEnv('RESEND_API_KEY','fixture');
+  for (const body of [{email:account.email},{token:'1'.repeat(64),newPassword:randomUUID()}]) {
+    expect((await reset(request('auth/reset-password','',body))).status).toBe(503);
+  }
+  await expect(sendTursoAdminResetEmail({email:account.email,token:'fixture',expiresMinutes:30})).rejects.toThrow('PREVIEW_RECOVERY_DISABLED');
+});
+it('checks the current session, reads both inboxes, rejects missing CSRF and respects revocation', async () => {
+  expect((await middleware(request('contact-messages'))).status).toBe(401);
+  const signed=await login(request('auth/login','',account));
+  expect(signed.status).toBe(200);
+  const cookie='admin_token='+signed.cookies.get('admin_token')?.value;
+  const session=request('auth/me',cookie);
+  vi.stubEnv('TURSO_DATABASE_URL','libsql://unused.invalid');
+  expect((await middleware(session)).status).toBe(401);
+  vi.stubEnv('TURSO_DATABASE_URL',undefined);
+  expect((await middleware(session)).headers.get('x-middleware-next')).toBe('1');
+  expect((await me(session)).status).toBe(200);
+  expect((await middleware(request('unrelated',cookie))).status).toBe(401);
+  expect(state.node.mock.calls[0][0].url).toBe(certificationUrl);
+  expect(state.edge.mock.calls[0][0].url).toBe(certificationUrl);
+  const key=(await csrf(request('auth/csrf',cookie))).cookies.get('admin_csrf')?.value;
+  expect(key).toMatch(/^[0-9a-f]{64}$/);
+  const both=cookie+'; admin_csrf='+key;
+  const orders='nonmarket-order-requests';
+  expect((await (await inbox(request('contact-messages',both))).json()).messages[0].message).toBe('64 oz at Serenbe');
+  expect((await (await list(request(orders,both))).json()).requests[0].merchandiseTotalCents).toBe(1599);
+  const data={requestId:id,status:'awaiting_customer_changes'};
+  expect((await status(request(orders,both,data,undefined,'PATCH'))).status).toBe(403);
+  expect((await status(request(orders,both,data,key,'PATCH'))).status).toBe(200);
+  expect((await state.db.execute('SELECT count(*) n FROM tog_admin_users')).rows[0].n).toBe(1);
+  const out=await logout();
+  for (const name of ['admin_token','admin_csrf']) expect(out.cookies.get(name)?.maxAge).toBe(0);
+  await state.db.execute('UPDATE tog_admin_users SET session_version=2');
+  expect((await middleware(session)).status).toBe(401);
+  expect((await me(session)).status).toBe(401);
+  expect((await inbox(request('contact-messages',both))).status).toBe(401);
+  vi.stubEnv('TURSO_STAGING_AUTH_TOKEN',randomUUID());
+  expect(()=>requestDatabase()).toThrow('PREVIEW_BINDING_CHANGED');
+});

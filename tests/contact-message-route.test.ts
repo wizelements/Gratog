@@ -30,7 +30,10 @@ describe('Website Message us routing regression', () => {
     expect(page).toContain("scrollIntoView({ block: 'start' })");
     expect(page).toContain('Sending a message doesn’t place an order or charge you.');
     expect(page).toContain("fetch('/api/contact'");
-    expect(api).toContain("db.collection('contact_messages').insertOne");
+    expect(api).toContain("await saveContactMessage(db,");
+    expect(api).not.toContain("db.collection(");
+    expect(page).toContain("!data.success || !data.id");
+    expect(page).toContain("Your reference is");
     expect(api).toContain("export async function POST");
   });
 });

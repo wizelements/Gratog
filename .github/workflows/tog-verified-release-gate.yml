@@ -70,6 +70,9 @@ jobs:
             tests/route-governance.test.ts \
             tests/pwa-cache-governance.test.ts
 
+      - name: Check Turso admin recovery against disposable databases
+        run: node --test tests/turso-admin-recovery.test.mjs
+
       - name: Vitest suite must pass
         run: npx vitest run --reporter=dot
 
