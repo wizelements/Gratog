@@ -23,7 +23,7 @@ if(env.BASE_URL!==origin || env.NODE_ENV!=='development' || env.SQUARE_ENVIRONME
   throw Error('Refusing browser QA outside the disposable loopback job');
 }
 const db=createClient({url:'file:'+localPath});
-const browser=await chromium.launch({channel:'chrome'});
+const browser=await chromium.launch(env.TOG_QA_CHROMIUM ? {executablePath:env.TOG_QA_CHROMIUM} : {channel:'chrome'});
 const products=[{id:'kissed-by-gods',slug:'kissed-by-gods',name:'Kissed by Gods'}];
 const zoned=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const parts=Object.fromEntries(zoned.formatToParts(new Date()).map(p=>[p.type,p.value]));
@@ -81,6 +81,24 @@ try {
     });
     page.setDefaultTimeout(45000);
     const email='qa-'+randomUUID()+'@example.invalid';
+    console.log('QA viewport',width,'testing home and request entry');
+    await go(page,'/');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading',{level:1})).toHaveText(/A fresh taste\s*of Atlanta/);
+    await expect(main.getByRole('link',{name:'Explore the menu'})).toHaveAttribute('href','/catalog');
+    await check(page);
+    const receipt = main.getByRole('link',{name:'Check a request'});
+    await position(page,receipt);
+    await receipt.click();
+    await page.waitForURL('**/order-request#receipt');
+    await expect(page.getByLabel('Private receipt code')).toBeVisible();
+    await go(page,'/');
+    const delivery = main.getByRole('link',{name:'Request delivery',exact:true});
+    await position(page,delivery);
+    await delivery.click();
+    await page.waitForURL('**/order-request?fulfillment=delivery');
+    await expect(page.getByLabel('Requested service')).toHaveValue('delivery');
+    await check(page);
     console.log('QA viewport',width,'checking undated favorites and market availability');
     await go(page,'/markets');
     const guidance=page.locator('[data-market-status="inquiry-only"]');

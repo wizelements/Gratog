@@ -80,16 +80,14 @@ export default function MerchantOrderRequestsPage(){
     }catch(e){setError(e instanceof Error?e.message:'Unable to update.');}
     finally{setBusy('');}
   }
-  return <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+  return <main className="bg-[#f8f3e8] px-4 py-8 text-[#222d23] sm:px-8 sm:py-12">
+    <div className="mx-auto max-w-5xl space-y-6">
     <header>
       <p className="text-xs font-semibold uppercase tracking-widest text-emerald-800">Taste of Gratitude Admin</p>
-      <h1 className="mt-2 text-3xl font-bold">Customer order requests</h1>
+      <h1 className="mt-2 font-serif text-5xl font-normal leading-none tracking-tight">Customer requests</h1>
       <p className="mt-3 text-sm leading-6 text-stone-700">
-        These website requests are unpaid and unreserved.
-        Confirm real bottles, current batch capacity, customer fulfillment details,
-        eligible shipping and every fee before offering a Square payment link.
-        Follow up through your Square Messages inbox after a customer-initiated conversation
-        or through an authorized business email channel.
+        Check availability and fulfillment before publishing a quote.
+        The customer can accept the quote from their receipt. Record fulfillment after handoff.
       </p>
       <button type="button" disabled={loading||!!busy} onClick={()=>void reload()} className="mt-4 rounded-lg bg-emerald-800 px-5 py-3 text-sm font-semibold text-white">Refresh requests</button>
       <form className="mt-5 flex flex-wrap items-center gap-3" onSubmit={event=>{event.preventDefault();setPage(1);setReference(search.trim());}}>
@@ -120,7 +118,7 @@ export default function MerchantOrderRequestsPage(){
     {loading?<p role="status" className="text-sm">Loading secure customer requests…</p>:
       !rows.length?error?null:<p className="rounded-xl border border-stone-200 bg-white p-6 text-sm">No requests match this view.</p>:
       <section className="space-y-4" aria-label="Unpaid customer requests">
-        {rows.map(row=><article key={row._id} className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
+        {rows.map(row=><article key={row._id} className="border border-stone-300 bg-white p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <h2 className="text-lg font-bold">Request {row._id.slice(-12)}</h2>
             <span className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-950">{row.status.replaceAll('_',' ')} · unpaid</span>
@@ -164,15 +162,15 @@ export default function MerchantOrderRequestsPage(){
               </a>
             </section>
           )}
-          <div className="mt-4 rounded-xl bg-stone-50 p-4">
-            <h3 className="font-semibold">Review history</h3>
+          <details className="mt-4 border-y border-stone-200 py-3">
+            <summary className="cursor-pointer py-1 font-semibold">Review history</summary>
             <p className="break-all text-sm">Assigned to {row.assignedTo||'nobody yet'}</p>
             <ol>{row.reviewHistory?.map(entry=><li className="mt-3 break-words text-sm" key={entry.version}>
               {new Date(entry.at).toLocaleString()} · {entry.actor} · {entry.action}
               {entry.quote&&<strong> · ${(entry.quote.totalCents/100).toFixed(2)}</strong>}
               <p>{entry.note}</p>
             </li>)}</ol>
-          </div>
+          </details>
           {!['fulfilled','declined'].includes(row.status)&&<form onSubmit={event=>review(event,row)} className="mt-4 space-y-3">
             <label className="block">Internal note or customer-approved correction
               <textarea className="mt-1 block w-full rounded-lg border p-2" name="note" required maxLength={800}/>
@@ -193,5 +191,6 @@ export default function MerchantOrderRequestsPage(){
           <p className="mt-3 text-xs leading-5 text-stone-600">A status note is not payment evidence. Never mark a customer order paid until Square verifies payment.</p>
         </article>)}
       </section>}
+  </div>
   </main>;
 }

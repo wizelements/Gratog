@@ -103,8 +103,8 @@ describe('Navigation Coherence', () => {
     const homeClient = tryRead('components/home/HomePageClient.jsx');
 
     expect(homeClient).toContain('id="weekly-menu"');
-    expect(homeClient).toContain('id="markets"');
-    expect(homeClient).toContain('id="delivery"');
+    expect(homeClient).toContain("id: 'markets'");
+    expect(homeClient).toContain("id: 'delivery'");
     expect(homeClient).toContain('id="events"');
   });
 

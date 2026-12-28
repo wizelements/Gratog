@@ -28,7 +28,7 @@ const pricedFlavors=FLAVORS.flatMap(item=>{
 const MENU=pricedFlavors.filter(item=>!marketInquiryOnly(item.slug));
 const MARKET=pricedFlavors.filter(item=>marketInquiryOnly(item.slug));
 type Method='pickup'|'delivery'|'shipping';
-const inputClass='w-full rounded-lg border border-stone-300 bg-white px-3 py-3 text-stone-950';
+const inputClass='mt-1 w-full rounded-md border border-stone-400 bg-white px-3 py-3 text-stone-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#234333]';
 
 function ReceiptStatus({id,email,confirmed=false}:{id:string;email:string;confirmed?:boolean}){
   const [canReply,setCanReply]=useState(confirmed);
@@ -77,10 +77,21 @@ function ReceiptStatus({id,email,confirmed=false}:{id:string;email:string;confir
 }
 
 function ReopenReceipt(){
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function openReceiptFromLink() {
+      if (window.location.hash !== '#receipt' || !details.current) return;
+      details.current.open = true;
+      details.current.scrollIntoView({ block: 'start' });
+    }
+    openReceiptFromLink();
+    window.addEventListener('hashchange', openReceiptFromLink);
+    return () => window.removeEventListener('hashchange', openReceiptFromLink);
+  }, []);
   const [code,setCode]=useState('');
   const [email,setEmail]=useState('');
   const valid=/^[a-f0-9]{64}$/.test(code)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  return <details className="mx-auto mb-3 max-w-2xl rounded-xl border border-stone-300 bg-white px-4">
+  return <details id="receipt" ref={details} className="scroll-mt-36 border-y border-stone-300 px-1">
     <summary className="cursor-pointer py-3 font-semibold text-emerald-900">Already sent a request? Check your quote</summary>
     <div className="space-y-3 pb-4">
       <p className="text-sm">Use the private code from your receipt and the same email. The short order reference is for staff.</p>
@@ -219,13 +230,13 @@ function RequestForm(){
   }
   if(result){
     const reference=String(result.requestId||'').slice(-12);
-    return <section aria-live="polite" className="mx-auto max-w-xl space-y-5 rounded-xl border border-emerald-200 bg-white p-6">
+    return <main className="bg-[#f8f3e8] px-4 py-10"><section aria-live="polite" className="mx-auto max-w-2xl space-y-5 border border-stone-300 bg-white p-6 sm:p-10">
       <h1 className="text-2xl font-bold text-emerald-950">We have your order details</h1>
       <p className="text-sm leading-6">Order reference: <strong>{reference}</strong>. You haven’t been charged.
       Your items and pickup or delivery time aren’t confirmed yet.</p>
       <p className="text-sm leading-6">
         Use this reference when you contact us.
-        We’ll check availability, confirm the total, and send a secure Square payment link when everything is ready.
+        We’ll check availability and prepare a quote with the full total and pickup or delivery details.
       </p>
       {result.squareSmsHref
         ?<a href={result.squareSmsHref}
@@ -248,26 +259,26 @@ function RequestForm(){
       <ReceiptStatus confirmed id={result.requestId} email={email}/>
       <details className="rounded-lg bg-emerald-50 px-4">
         <summary className="cursor-pointer py-3 font-semibold">Save your private receipt code</summary>
-        <p className="text-sm">Keep this code private. To return later, open Start an order and choose Check your quote. Enter this code and your email.</p>
+        <p className="text-sm">Keep this code private. To return later, open Check a request from the home page. Enter this code and your email.</p>
         <label className="block py-3">Private receipt code<textarea readOnly rows={3} className={inputClass+' font-mono text-sm'}
           onFocus={event=>event.target.select()} value={String(result.requestId).slice(-64)}/></label>
       </details>
       <button type="button" onClick={()=>navigator.clipboard?.writeText(reference)}
         className="text-sm font-semibold text-emerald-800 underline">Copy order reference</button>
-    </section>;
+    </section></main>;
   }
-  return <main className="min-h-screen bg-[#faf8f2] px-4 py-8 text-stone-950">
-    {hydrated&&<ReopenReceipt/>}
-    <form onSubmit={send} className="mx-auto max-w-2xl space-y-7">
-      <header>
-        <p className="text-sm font-semibold uppercase tracking-widest text-emerald-900">Taste of Gratitude</p>
-        <h1 className="mt-2 text-3xl font-bold">Start your order</h1>
-        <p className="mt-3 text-sm leading-6 text-stone-700">
-          Ask us about these flavors. Nothing is charged yet.
-          We’ll check what’s available and confirm the full total before you pay.
-          {SERENBE_PICKUP} <Link href="/preorder" className="font-semibold underline">Check market options</Link>
+  return <main className="min-h-screen bg-[#f8f3e8] px-4 py-8 text-[#222d23] sm:px-8 sm:py-14">
+    <div className="mx-auto max-w-5xl">
+      <header className="mb-6 max-w-2xl">
+        <Link href="/catalog" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Back to the menu</Link>
+        <h1 className="font-serif text-5xl font-normal leading-none tracking-tight sm:text-6xl">Your request</h1>
+        <p className="mt-4 text-base leading-7">
+          Choose your flavors and tell us how you’d like to get them. We’ll confirm availability and your total. There’s no charge to send a request.
         </p>
       </header>
+      {hydrated&&<ReopenReceipt/>}
+    </div>
+    <form onSubmit={send} className="mx-auto mt-7 max-w-5xl space-y-5">
       {uncertain&&<aside role="status" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm">
         <strong>We couldn’t confirm the last request.</strong>
         <p>Use the same email and details to retry safely. If you changed anything, check with us first. Starting over won’t cancel a saved request.</p>
@@ -276,36 +287,40 @@ function RequestForm(){
       </aside>}
       {MARKET.length>0&&<details className="rounded-xl border border-emerald-200 bg-white p-4">
         <summary className="cursor-pointer font-semibold text-emerald-900">Looking for a market lemonade?</summary>
-        <p className="my-2 text-sm">Check the market and ask about availability before planning your pickup.</p>
+        <p className="my-2 text-sm">{SERENBE_PICKUP} Check availability before planning your pickup.</p>
         <ul className="flex flex-wrap gap-x-4 gap-y-2">{MARKET.map(item=><li key={item.slug}>
           <Link className="block py-2 text-sm underline" href={'/preorder?product='+encodeURIComponent(item.slug)}>{item.name}</Link>
         </li>)}</ul>
       </details>}
+      <div className="grid min-w-0 gap-6 md:grid-cols-2 md:items-start">
+      <div className="min-w-0 space-y-3">
       <p className="text-sm">Need another size? <Link className="font-semibold underline" href={sizeInquiryHref(items.length===1?items[0].slug:requested,null,null,null,method)}>Ask about sizes and pricing</Link>.</p>
-      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
-        <legend className="px-1 text-lg font-bold">1. What would you like?</legend>
+      <fieldset disabled={busy} className="min-w-0 border border-stone-300 bg-white p-4 sm:p-5">
+        <legend className="px-1 text-lg font-bold">Choose your flavors</legend>
         <div className="space-y-4">
           {MENU.map(item=><label key={item.slug} className="flex items-center justify-between gap-4 border-b border-stone-100 pb-3">
             <span className="text-sm"><strong>{item.name}</strong><span className="block text-stone-600">${item.price.toFixed(2)} each, before any fees</span></span>
             <input aria-label={`Quantity of ${item.name}`} type="number" inputMode="numeric"
               min={0} max={32} step={1} value={quantities[item.slug]||0}
               onChange={e=>{const value=Number(e.currentTarget.value);setQuantities(q=>({...q,[item.slug]:value}));}}
-              className="w-20 rounded-lg border border-stone-300 px-2 py-2 text-center" />
+              className="min-h-11 w-16 shrink-0 rounded-md border border-stone-400 px-2 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#234333]" />
           </label>)}
         </div>
         {!quantitiesValid?<p role="alert" className="mt-3 text-sm text-red-800">Enter whole quantities from 0 to 32 per item, up to 96 in total.</p>:<p role="status" aria-live="polite" className="mt-3 text-sm font-semibold">Items subtotal: ${estimated.toFixed(2)} (before tax or delivery fees)</p>}
       </fieldset>
-      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
-        <legend className="px-1 text-lg font-bold">2. Your details</legend>
+      </div>
+      <div className="min-w-0 space-y-5">
+      <fieldset disabled={busy} className="min-w-0 border border-stone-300 bg-white p-4 sm:p-5">
+        <legend className="px-1 text-lg font-bold">Your details</legend>
         <div className="space-y-3">
-          <label className="block text-sm font-semibold">Name<input required value={name} onChange={e=>setName(e.target.value)} className={inputClass}/></label>
-          <label className="block text-sm font-semibold">Email<input required type="email" aria-invalid={Boolean(email&&!emailOk)} aria-describedby={email&&!emailOk?'email-hint':undefined} value={email} onChange={e=>setEmail(e.target.value)} className={inputClass}/></label>
+          <label className="block text-sm font-semibold">Name<input required autoComplete="name" value={name} onChange={e=>setName(e.target.value)} className={inputClass}/></label>
+          <label className="block text-sm font-semibold">Email<input required type="email" autoComplete="email" aria-invalid={Boolean(email&&!emailOk)} aria-describedby={email&&!emailOk?'email-hint':undefined} value={email} onChange={e=>setEmail(e.target.value)} className={inputClass}/></label>
           {email&&!emailOk&&<p id="email-hint" className="text-sm text-amber-900">Enter a complete email address so we can reply.</p>}
-          <label className="block text-sm font-semibold">Phone (optional)<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} className={inputClass}/></label>
+          <label className="block text-sm font-semibold">Phone (optional)<input type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} className={inputClass}/></label>
         </div>
       </fieldset>
-      <fieldset disabled={busy} className="rounded-xl border border-stone-200 bg-white p-5">
-        <legend className="px-1 text-lg font-bold">3. Pickup or delivery?</legend>
+      <fieldset disabled={busy} className="min-w-0 border border-stone-300 bg-white p-4 sm:p-5">
+        <legend className="px-1 text-lg font-bold">Pickup or delivery?</legend>
         <select aria-label="Requested service" value={method} onChange={e=>{setMethod(e.target.value as Method);}} className={inputClass}>
           <option value="pickup">Ask about Browns Mill pickup — Monday, 12–5 PM</option>
           <option value="delivery">Ask about local delivery in Georgia</option>
@@ -330,13 +345,15 @@ function RequestForm(){
       <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
         <input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 scroll-my-40"/>
         <span><strong>I understand my order isn’t confirmed yet.</strong>
-        {' '}I’m sharing what I’d like and how I want to get it. Nothing is held or charged until the details and total are confirmed.</span>
+        {' '}I’m sharing what I’d like and how I want to get it. This request places no hold and takes no payment.</span>
       </label>
       {error&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-950">{error}{' '}<Link className="underline" href="/contact#send-message">Contact us</Link></p>}
       <button type="submit" disabled={!ready}
         className="min-h-14 w-full scroll-my-40 rounded-xl bg-emerald-800 px-6 py-3 text-base font-bold text-white disabled:opacity-50">
         {busy?'Saving your request…':'Send my order details — no charge'}
       </button>
+      </div>
+      </div>
     </form>
   </main>;
 }
