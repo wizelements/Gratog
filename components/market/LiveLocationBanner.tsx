@@ -68,7 +68,7 @@ export function LiveLocationBanner({ className }: LiveLocationBannerProps) {
 
   // Multiple markets today - show primary
   const market = data.primaryMarket;
-  if (!market) return null;
+  if (!market || market.id.startsWith('serenbe')) return null;
 
   // Market is open
   if (market.isOpen) {

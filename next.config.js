@@ -21,7 +21,7 @@ const nextConfig = {
   compress: true,
   poweredByHeader: false,
   generateEtags: true,
-  serverExternalPackages: ['mongodb', 'mongoose', 'bcryptjs'],
+  serverExternalPackages: ['bcryptjs'],
   outputFileTracingRoot: __dirname,
 
   // Allow development origins for hot reload
@@ -82,7 +82,7 @@ const nextConfig = {
       '@': require('path').resolve(__dirname, './'),
     };
 
-    // Fix MongoDB client-side issues
+    // Fix Turso client-side issues
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,
@@ -91,9 +91,7 @@ const nextConfig = {
         fs: false,
         dns: false,
         child_process: false,
-        'mongodb-client-encryption': false,
         'gssapi': false,
-        '@mongodb-js/zstd': false,
         'kerberos': false,
         'snappy': false,
         'timers/promises': false,

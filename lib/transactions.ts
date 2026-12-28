@@ -3,14 +3,14 @@
  * MongoDB transaction helpers for atomic operations
  */
 
-import { Db, ClientSession } from 'mongodb';
+
 import { connectToDatabase } from './db-optimized';
 
 /**
  * Execute a function within a MongoDB transaction
  */
 export async function withTransaction<T>(
-  operation: (db: Db, session: ClientSession) => Promise<T>
+  operation: (db: any, session: any) => Promise<T>
 ): Promise<T> {
   const { client, db } = await connectToDatabase();
   const session = client.startSession();

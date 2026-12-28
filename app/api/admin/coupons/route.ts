@@ -12,7 +12,7 @@ import { PERMISSIONS } from '@/lib/security';
 import { withAdminMiddleware, AuthenticatedRequest } from '@/lib/middleware/admin';
 import { CouponCreateSchema, validateBody } from '@/lib/validation';
 import { logger } from '@/lib/logger';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 
 /**
  * GET /api/admin/coupons

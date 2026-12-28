@@ -4,7 +4,6 @@ import * as path from 'path';
 import { NextRequest } from 'next/server';
 import { BUNDLES } from '@/data/bundles';
 import { PRODUCTS } from '@/data/products';
-import { getWeeklyMenuProducts } from '@/data/weeklyMenu';
 import { generateCatalogMeta, generateHomeMeta, generateProductMeta } from '@/lib/seo/metadata';
 import { getCategoryMetadata, getProductMetadata } from '@/lib/seo/meta-tags';
 import { generateStructuredData, siteConfig } from '@/lib/seo.js';
@@ -62,22 +61,14 @@ describe('customer-facing content quality', () => {
     expect(copy).not.toMatch(/passive (?:menu|preorder) funnel|bundle-ready|bundle SKUs once|future automation|low-friction weekly rhythm|convert walk-up shoppers/i);
   });
 
-  it('keeps a bounded featured selection while centering personal ordering and leaving markets optional', () => {
-    const weeklyCount = getWeeklyMenuProducts('all').length;
-    const catalogCount = PRODUCTS.length;
+  it('gives each fulfillment option an honest entry point on the homepage', () => {
     const homepage = read('components/home/HomePageClient.jsx');
-    const homepageServer = read('app/page.js');
-
-    expect(weeklyCount).toBeGreaterThan(0);
-    expect(weeklyCount).toBeLessThan(catalogCount);
-    expect(homepage).toContain("getWeeklyMenuProducts('all').slice(0, 6)");
-    expect(homepage).toContain('Fresh favorites. No market trip needed.');
-    expect(homepage).toContain('Ted’s Gym');
-    expect(homepage).toContain('Choose pickup or delivery');
-    expect(homepage).toContain('You won’t be charged when you send a request');
-    expect(homepage).toContain('id="delivery"');
+    expect(homepage).toContain('href="/catalog"');
+    expect(homepage).toContain('/order-request?fulfillment=delivery');
+    expect(homepage).toContain('/order-request?fulfillment=pickup');
+    expect(homepage).toContain('href="/order-request#receipt"');
+    expect(homepage).toContain('There’s no charge to ask.');
     expect(homepage).toContain('id="events"');
-    expect(`${homepage}\n${homepageServer}`).not.toContain('initialCatalogCount');
   });
 
   it('uses inviting customer language without exposing internal operations on storefront pages', () => {

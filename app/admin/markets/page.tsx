@@ -110,7 +110,7 @@ export default function MarketsPage() {
     const result = createMarketSchema.safeParse(formData);
     if (!result.success) {
       const errors: FormErrors = {};
-      result.error.errors.forEach((err) => {
+      result.error.issues.forEach((err) => {
         const field = err.path[0] as string;
         errors[field] = err.message;
       });

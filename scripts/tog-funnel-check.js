@@ -201,7 +201,7 @@ async function main() {
     for (const route of ROUTES) {
       const { ok, code } = httpStatus(route);
       if (!ok) {
-        findings.push(buildTask('bug', 'P1', `Route ${route} unreachable or slow`, `HTTP ${code || 'timeout'} from ${SITE_URL}${route}`, 'Blocks funnel entry or conversion', 'Investigate backend dependency timeouts (Square/MongoDB) or reduce blocking data fetches', `live:${route}`, 'medium'));
+        findings.push(buildTask('bug', 'P1', `Route ${route} unreachable or slow`, `HTTP ${code || 'timeout'} from ${SITE_URL}${route}`, 'Blocks funnel entry or conversion', 'Investigate backend dependency timeouts (Square/Turso) or reduce blocking data fetches', `live:${route}`, 'medium'));
       } else {
         notes.push(`${route}: HTTP ${code}`);
       }

@@ -210,8 +210,8 @@ async function main() {
     console.error('Error: --body is required. Pass a string or pipe body text via stdin.');
     process.exit(1);
   }
-  if (!process.env.MONGODB_URI) {
-    console.error('Error: MONGODB_URI is required to load leads.');
+  if (!process.env.TURSO_DATABASE_URL) {
+    console.error('Error: TURSO_DATABASE_URL is required to load leads.');
     process.exit(1);
   }
   if (!DRY_RUN && (!args['owner-approved'] || process.env.TOG_MARKETING_SEND_CERTIFIED !== 'true')) {

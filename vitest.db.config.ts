@@ -3,7 +3,7 @@ import path from 'path';
 
 /**
  * Vitest configuration for database integration tests
- * These tests require a running MongoDB instance
+ * These tests use a disposable libSQL file
  */
 export default defineConfig({
   test: {
@@ -22,11 +22,8 @@ export default defineConfig({
     hookTimeout: 15000,
     // Run sequentially for database tests
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true
-      }
-    },
+    maxWorkers: 1,
+    fileParallelism: false,
     // Setup file for database tests
     setupFiles: ['./tests/setup/db.setup.ts']
   },

@@ -9,7 +9,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { Metadata } from 'next';
 import { connectToDatabase } from '@/lib/db-optimized';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import { 
   // @ts-ignore — auto-fix
   CheckCircle2, 

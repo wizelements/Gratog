@@ -123,8 +123,8 @@ async function logReminder(db: any, entry: Record<string, any>) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
 
-  if (!process.env.MONGODB_URI) {
-    console.error('Error: MONGODB_URI is required.');
+  if (!process.env.TURSO_DATABASE_URL) {
+    console.error('Error: TURSO_DATABASE_URL is required.');
     process.exit(1);
   }
   if (!process.env.RESEND_API_KEY && !args.send) {

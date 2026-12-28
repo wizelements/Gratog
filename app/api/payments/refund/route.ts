@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     
     if (!validation.success) {
       return NextResponse.json(
-        { error: 'Invalid input', details: validation.error.errors },
+        { error: 'Invalid input', details: validation.error.issues },
         { status: 400 }
       );
     }
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
           {
             marketId: order.marketId,
             date: { $gte: new Date(today), $lt: new Date(today + 'T23:59:59') },
-            'items.productId': item.productId,
+            items: { $elemMatch: { productId: item.productId } },
           },
           {
             $inc: { 'items.$.soldCount': -item.quantity },

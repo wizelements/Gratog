@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
       success: true,
       products: snapshot.products.filter(product => !findUnapprovedCurrentMenuItem([product])),
       categories: snapshot.categories,
+      ...(snapshot.source==='turso_request_catalog'||snapshot.source==='reviewed_inquiries_only'
+        ? {source:snapshot.source, checkoutEnabled:false} : {}),
       marketId: marketId || null,
       timestamp: Date.now()
     });

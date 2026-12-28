@@ -30,7 +30,7 @@ export const APPROVED_UNIT_PRICES_CENTS = Object.freeze({
   'elderberry-apple-gel': 3600,
   'floral-tide-gel': 3600,
   'floral-tide': 3600,
-  'soursop-chai-gel': 3600,
+  // Soursop Chai is inquiry-only pending price confirmation.
 } as const);
 
 type ProductIdentity = { id?: unknown; slug?: unknown; name?: unknown; curatedProductId?: unknown; squareId?: unknown };

@@ -1,3 +1,4 @@
+import { inquiryStorefront, requestProduct } from '@/lib/commerce/request-catalog';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { UNIFIED_PRODUCTS_COLLECTION } from '@/lib/product-sync-engine';
@@ -23,6 +24,13 @@ async function findProductBySlug(db, slug) {
     product = await db.collection('products').findOne(filter);
   }
   return product;
+}
+
+async function readProduct(slug) {
+  if (inquiryStorefront()) return requestProduct(slug);
+  const { db } = await connectToDatabase();
+  const curated = getProductBySlugOrId(slug);
+  return (await findProductBySlug(db, slug)) || (curated ? toStorefrontProduct(curated) : null);
 }
 
 const PRODUCT_COPY_FALLBACK = PUBLIC_PRODUCT_COPY_FALLBACK;
@@ -65,7 +73,7 @@ function serializeIngredient(ingredient) {
 }
 
 function serializeProductForClient(sourceProduct) {
-  const product = mergeWithCuratedProduct(sourceProduct);
+  const product = sourceProduct.source==='request_catalog'||sourceProduct.isArchived ? sourceProduct : mergeWithCuratedProduct(sourceProduct);
   const images = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
   const variations = Array.isArray(product.variations) ? product.variations.map(serializeVariation) : [];
   const ingredients = Array.isArray(product.ingredients)
@@ -105,6 +113,7 @@ function serializeProductForClient(sourceProduct) {
     imageAlt: safeProductCopy(product.imageAlt, product.name),
     price,
     priceCents: product.priceCents,
+    inquiryOnly: product.source==='request_catalog',
     stock: product.stock,
     inStock: product.inStock,
     inventoryVerified: product.inventoryVerified === true,
@@ -148,9 +157,7 @@ export async function generateMetadata({ params }) {
   const { slug } = await params;
   
   try {
-    const { db } = await connectToDatabase();
-    const curatedProduct = getProductBySlugOrId(slug);
-    const product = await findProductBySlug(db, slug) || (curatedProduct ? toStorefrontProduct(curatedProduct) : null);
+    const product = await readProduct(slug);
     
     if (!product) {
       return {
@@ -160,13 +167,13 @@ export async function generateMetadata({ params }) {
       };
     }
     
-    const enrichedProduct = mergeWithCuratedProduct(product);
+    const enrichedProduct = product.source==='request_catalog'||product.isArchived ? product : mergeWithCuratedProduct(product);
     const description = safeProductCopy(enrichedProduct.seoDescription || enrichedProduct.shortDescription || enrichedProduct.description).substring(0, 160);
 
     return {
       title: enrichedProduct.seoTitle || `${enrichedProduct.name} | Taste of Gratitude`,
       description,
-      robots: isArchivedProduct(product) || isArchivedProduct(enrichedProduct) ? { index: false, follow: false } : undefined,
+      robots: isArchivedProduct(product) || isArchivedProduct(enrichedProduct) || inquiryStorefront() ? { index: false, follow: false } : undefined,
       alternates: {
         canonical: `/product/${enrichedProduct.slug || slug}`,
       },
@@ -212,11 +219,7 @@ export default async function ProductPage({ params }) {
   }
   
   try {
-    const { db } = await connectToDatabase();
-    
-    // Fetch product from database (unified_products first, then products)
-    const curatedProduct = getProductBySlugOrId(slug);
-    const product = await findProductBySlug(db, slug) || (curatedProduct ? toStorefrontProduct(curatedProduct) : null);
+    const product = await readProduct(slug);
     
     if (!product) {
       console.log(`[Product SSR] Product not found for slug: ${slug}`);

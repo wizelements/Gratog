@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@/lib/security';
 import { withAdminMiddleware, AuthenticatedRequest } from '@/lib/middleware/admin';
 import { CampaignCreateSchema, validateBody, sanitizeHtml } from '@/lib/validation';
 import { logger } from '@/lib/logger';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 
 // ============================================================================
 // CAMPAIGN TYPES

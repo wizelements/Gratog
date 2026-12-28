@@ -3,13 +3,12 @@
  * Database Index Setup Script
  * Run: node scripts/setup-database-indexes.js
  * 
- * Creates MongoDB indexes for optimal query performance.
+ * Creates Turso indexes for optimal query performance.
  * Safe to run multiple times - uses createIndexes (idempotent).
  */
 
-const { MongoClient } = require('mongodb');
 
-const MONGODB_URI = process.env.MONGODB_URI || process.env.MONGO_URL;
+const configured = process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN;
 const args = new Set(process.argv.slice(2));
 const shouldExecute = args.has('--execute');
 
@@ -17,8 +16,8 @@ if (!shouldExecute) {
   console.log('Dry run only. Pass --execute to create indexes after reviewing duplicate preflight output.');
 }
 
-if (!MONGODB_URI && shouldExecute) {
-  console.error('❌ Error: MONGODB_URI or MONGO_URL environment variable required when using --execute');
+if (!configured && shouldExecute) {
+  console.error('❌ Error: TURSO_DATABASE_URL and TURSO_AUTH_TOKEN environment variable required when using --execute');
   process.exit(1);
 }
 
@@ -26,7 +25,7 @@ const INDEXES = {
   // Orders collection - critical for payment lookups
   orders: [
     { key: { id: 1 }, unique: true, name: 'idx_orders_id' },
-    // _id is implicitly unique; do not redeclare here (MongoDB rejects it).
+    // _id is implicitly unique; do not redeclare here (Turso rejects it).
     { key: { 'customer.email': 1 }, name: 'idx_orders_customer_email' },
     { key: { status: 1, createdAt: -1 }, name: 'idx_orders_status_created' },
     { key: { paymentStatus: 1 }, name: 'idx_orders_payment_status' },
@@ -308,21 +307,15 @@ async function assertNoDuplicateKeys(db) {
 async function setupIndexes() {
   console.log('🔧 Setting up database indexes...\n');
 
-  if (!MONGODB_URI) {
-    console.log('No MongoDB URI present; printed dry-run plan only.');
+  if (!configured || !shouldExecute) {
+    console.log('Printing the Turso index plan without opening the database.');
     console.log(JSON.stringify(INDEXES, null, 2));
     return;
   }
 
-  const client = new MongoClient(MONGODB_URI, {
-    maxPoolSize: 5,
-  });
+  const {db,client} = (await import("./open-turso.mjs")).openTurso();
 
   try {
-    await client.connect();
-    console.log('✅ Connected to MongoDB\n');
-
-    const db = client.db();
 
     await assertNoDuplicateKeys(db);
 
@@ -346,7 +339,7 @@ async function setupIndexes() {
         const existingIndexes = await collection.indexes();
         console.log(`   Total indexes: ${existingIndexes.length}\n`);
       } catch (err) {
-        console.error(`   ❌ Error: ${err.message}\n`);
+        throw err;
       }
     }
 

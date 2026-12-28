@@ -34,7 +34,7 @@ export type DemandLine = { sku: string; quantity: number; name?: string; isBundl
 export type CapacityRequirement = { sku: string; quantity: number };
 export type BundleRecipe = { sku: string; active: boolean; components: CapacityRequirement[] };
 type Store = { collection: (name: string) => any };
-type MongoClient = { startSession: () => any };
+type TransactionClient = { startSession: () => any };
 
 function requireIdentifier(value: unknown, label: string): string {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,127}$/.test(value)) {
@@ -136,12 +136,12 @@ export async function loadApprovedBundleRecipes(db: Store, cart: DemandLine[]) {
 
 /**
  * Atomically holds ALL cart components and persists the preorder + waitlist.
- * MongoDB replica set/transaction support is mandatory. No auto fallback to
+ * Turso transaction support is mandatory. No auto fallback to
  * nontransactional or optimistic read-then-insert behavior.
  */
 export async function createCapacityBoundPreorder(input: {
   db: Store;
-  client: MongoClient;
+  client: TransactionClient;
   marketId: string;
   dateKey: string;
   prefix: string;
@@ -281,7 +281,7 @@ export async function claimPreorderPaymentLinkCreation(db: Store, orderNumber: s
  * network timeout, an active payable link, or after payment.
  */
 export async function releaseCapacityAfterDefinitiveLinkFailure(
-  db: Store, client: MongoClient, orderNumber: string
+  db: Store, client: TransactionClient, orderNumber: string
 ) {
   const session = client.startSession();
   try {

@@ -65,7 +65,7 @@ function cleanIngredients(value: unknown): string[] {
 
 export function buildMarketQrMenu(products: any[]): MarketQrItem[] {
   const catalog = Array.isArray(products) ? products : [];
-  return CURRENT_MENU.map(target => {
+  return CURRENT_MENU.filter(item=>item.slug!=='soursop-chai-gel').map(target => {
     // Only explicit current merchant-approved identities can appear. A broad
     // category or Square's sellable flag is never proof of approval.
     const matches = catalog.filter(product =>

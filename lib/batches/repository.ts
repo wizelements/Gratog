@@ -7,7 +7,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { Collection } from 'mongodb';
+
 import { connectToDatabase } from '@/lib/db-optimized';
 import type {
   BatchCampaign,
@@ -48,7 +48,7 @@ export async function createRequest(
 
 export async function findRequestById(id: string): Promise<FreshBatchRequest | null> {
   const { db } = await connectToDatabase();
-  const collection = db.collection(REQUESTS_COLLECTION) as Collection<FreshBatchRequest>;
+  const collection = db.collection(REQUESTS_COLLECTION);
   return collection.findOne({ id });
 }
 
@@ -140,7 +140,7 @@ export async function createBatchCampaign(
 
 export async function findBatchCampaignById(id: string): Promise<BatchCampaign | null> {
   const { db } = await connectToDatabase();
-  const collection = db.collection(CAMPAIGNS_COLLECTION) as Collection<BatchCampaign>;
+  const collection = db.collection(CAMPAIGNS_COLLECTION);
   return collection.findOne({ id });
 }
 
@@ -187,7 +187,7 @@ export async function createReservation(
 
 export async function findReservationById(id: string): Promise<BatchReservation | null> {
   const { db } = await connectToDatabase();
-  const collection = db.collection(RESERVATIONS_COLLECTION) as Collection<BatchReservation>;
+  const collection = db.collection(RESERVATIONS_COLLECTION);
   return collection.findOne({ id });
 }
 

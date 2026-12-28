@@ -3,13 +3,13 @@ const debug = (...args: unknown[]) => { if (DEBUG) console.log('[IDEMPOTENCY]', 
 
 /**
  * Idempotency key management for payment operations
- * 
+ *
  * Storage priority:
  * 1. Upstash Redis (fastest, if UPSTASH_REDIS_REST_URL configured)
- * 2. MongoDB (distributed, survives cold starts — uses existing connection)
+ * 2. Turso (distributed, survives cold starts — uses existing connection)
  * 3. In-memory (development only — does NOT survive cold starts)
- * 
- * ISS-004 FIX: Added MongoDB fallback so idempotency works across
+ *
+ * ISS-004 FIX: Added Turso fallback so idempotency works across
  * serverless instances without requiring a separate Redis service.
  */
 
@@ -41,14 +41,14 @@ function isRedisAvailable(): boolean {
 }
 
 /**
- * Check if MongoDB is available (always true when MONGODB_URI is set)
+ * Check if Turso is available (always true when TURSO_DATABASE_URL is set)
  */
-function isMongoAvailable(): boolean {
-  return !!(process.env.MONGODB_URI || process.env.MONGO_URL);
+function isTursoAvailable(): boolean {
+  return !!(process.env.TURSO_DATABASE_URL || process.env.TURSO_STAGING_DATABASE_URL || process.env.TOG_DISPOSABLE_REQUEST_DB);
 }
 
 /**
- * Get MongoDB idempotency collection (lazy import to avoid circular deps)
+ * Get Turso idempotency collection (lazy import to avoid circular deps)
  */
 async function getIdempotencyCollection() {
   const { connectToDatabase } = await import('@/lib/db-optimized');
@@ -63,7 +63,7 @@ async function upstashRequest(command: string[]): Promise<any> {
   if (!UPSTASH_URL || !UPSTASH_TOKEN) {
     throw new Error('Upstash Redis not configured');
   }
-  
+
   const response = await fetch(`${UPSTASH_URL}`, {
     method: 'POST',
     headers: {
@@ -72,12 +72,12 @@ async function upstashRequest(command: string[]): Promise<any> {
     },
     body: JSON.stringify(command),
   });
-  
+
   if (!response.ok) {
     const error = await response.text();
     throw new Error(`Upstash request failed: ${error}`);
   }
-  
+
   const data = await response.json();
   return data.result;
 }
@@ -108,43 +108,43 @@ export async function getIdempotentResponse(key: string): Promise<any | null> {
       }
       return null;
     } catch (error) {
-      logger.error('Idempotency', 'Redis get failed, falling back to MongoDB', { 
-        key, 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Idempotency', 'Redis get failed, falling back to Turso', {
+        key,
+        error: error instanceof Error ? error.message : String(error)
       });
     }
   }
-  
-  // Try MongoDB (distributed, survives cold starts)
-  if (isMongoAvailable()) {
+
+  // Try Turso (distributed, survives cold starts)
+  if (isTursoAvailable()) {
     try {
       const collection = await getIdempotencyCollection();
-      const record = await collection.findOne({ 
-        key, 
-        expiresAt: { $gt: new Date() } 
+      const record = await collection.findOne({
+        key,
+        expiresAt: { $gt: new Date() }
       });
       if (record) {
-        debug(`Cache hit (MongoDB) for key: ${key}`);
+        debug(`Cache hit (Turso) for key: ${key}`);
         return record.response;
       }
       return null;
     } catch (error) {
-      logger.error('Idempotency', 'MongoDB get failed, falling back to memory', { 
-        key, 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Idempotency', 'Turso get failed, falling back to memory', {
+        key,
+        error: error instanceof Error ? error.message : String(error)
       });
     }
   } else if (!warnedAboutMemoryMode) {
     warnedAboutMemoryMode = true;
-    logger.warn('Idempotency', 
+    logger.warn('Idempotency',
       '⚠️ No distributed storage configured - using in-memory cache. ' +
       'This is NOT safe for production as duplicate payments can occur on cold starts!'
     );
   }
-  
+
   // Fallback to memory cache
   const record = memoryCache.get(key);
-  
+
   if (!record) {
     return null;
   }
@@ -168,7 +168,7 @@ export async function setIdempotentResponse(
   ttlSeconds: number = 86400 // 24 hours default
 ): Promise<void> {
   const serialized = JSON.stringify(response);
-  
+
   // Try Redis first
   if (isRedisAvailable()) {
     try {
@@ -176,15 +176,15 @@ export async function setIdempotentResponse(
       debug(`Stored in Redis: ${key}`);
       return;
     } catch (error) {
-      logger.error('Idempotency', 'Redis set failed, falling back to MongoDB', { 
-        key, 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Idempotency', 'Redis set failed, falling back to Turso', {
+        key,
+        error: error instanceof Error ? error.message : String(error)
       });
     }
   }
-  
-  // Try MongoDB (distributed, survives cold starts)
-  if (isMongoAvailable()) {
+
+  // Try Turso (distributed, survives cold starts)
+  if (isTursoAvailable()) {
     try {
       const collection = await getIdempotencyCollection();
       const now = new Date();
@@ -194,16 +194,16 @@ export async function setIdempotentResponse(
         { $set: { key, response, createdAt: now, expiresAt } },
         { upsert: true }
       );
-      debug(`Stored in MongoDB: ${key}`);
+      debug(`Stored in Turso: ${key}`);
       return;
     } catch (error) {
-      logger.error('Idempotency', 'MongoDB set failed, falling back to memory', { 
-        key, 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Idempotency', 'Turso set failed, falling back to memory', {
+        key,
+        error: error instanceof Error ? error.message : String(error)
       });
     }
   }
-  
+
   // Fallback to memory cache
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
@@ -212,7 +212,7 @@ export async function setIdempotentResponse(
   if (memoryCache.size >= MAX_MEMORY_CACHE_SIZE) {
     let oldestKey: string | null = null;
     let oldestTime = Infinity;
-    
+
     for (const [k, v] of memoryCache.entries()) {
       const time = new Date(v.createdAt).getTime();
       if (time < oldestTime) {
@@ -220,7 +220,7 @@ export async function setIdempotentResponse(
         oldestKey = k;
       }
     }
-    
+
     if (oldestKey) {
       memoryCache.delete(oldestKey);
       debug(`Evicted oldest entry: ${oldestKey}`);
@@ -233,7 +233,7 @@ export async function setIdempotentResponse(
     createdAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
   });
-  
+
   debug(`Stored in memory: ${key}`);
 }
 
@@ -254,8 +254,8 @@ export class IdempotencyAdmissionError extends Error {
 /**
  * Durable exactly-one order-creation admission across instances.
  *
- * Redis GET→SET and Mongo findOne→upsert are only caches: neither is a lock.
- * Use Mongo's mandatory _id uniqueness for the claim and never fall back to
+ * Redis GET→SET and Turso findOne→upsert are only caches: neither is a lock.
+ * Use the Turso primary key for the claim and never fall back to
  * process memory on a database outage. A possibly committed operation is left
  * in `ambiguous` state for reconciliation rather than replayed blindly.
  */
@@ -366,18 +366,18 @@ export function isValidIdempotencyKey(key: string): boolean {
 export function cleanupExpiredKeys(): number {
   const now = new Date();
   let cleaned = 0;
-  
+
   for (const [key, record] of memoryCache.entries()) {
     if (new Date(record.expiresAt) < now) {
       memoryCache.delete(key);
       cleaned++;
     }
   }
-  
+
   if (cleaned > 0) {
     debug(`Cleaned ${cleaned} expired keys from memory cache`);
   }
-  
+
   return cleaned;
 }
 
@@ -386,31 +386,31 @@ export function cleanupExpiredKeys(): number {
  */
 export function getCacheStats(): {
   usingRedis: boolean;
-  usingMongo: boolean;
+  usingTurso: boolean;
   memoryCacheSize: number;
   maxMemoryCacheSize: number;
 } {
   return {
     usingRedis: isRedisAvailable(),
-    usingMongo: isMongoAvailable(),
+    usingTurso: isTursoAvailable(),
     memoryCacheSize: memoryCache.size,
     maxMemoryCacheSize: MAX_MEMORY_CACHE_SIZE,
   };
 }
 
 /**
- * Ensure MongoDB TTL index exists for automatic expiration.
+ * Ensure Turso TTL index exists for automatic expiration.
  * Call once during app startup or first use — idempotent operation.
  */
 export async function ensureIdempotencyIndexes(): Promise<void> {
-  if (!isMongoAvailable()) return;
+  if (!isTursoAvailable()) return;
   try {
     const collection = await getIdempotencyCollection();
     await collection.createIndex({ key: 1 }, { unique: true });
     await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    debug('MongoDB TTL index ensured on idempotency_keys.expiresAt');
+    debug('Turso TTL index ensured on idempotency_keys.expiresAt');
   } catch (error) {
-    logger.error('Idempotency', 'Failed to create MongoDB indexes', {
+    logger.error('Idempotency', 'Failed to create Turso indexes', {
       error: error instanceof Error ? error.message : String(error)
     });
   }

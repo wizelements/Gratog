@@ -134,12 +134,18 @@ export function createRateLimitHeaders(result: RateLimitResult): Record<string, 
 
 const freshBatchRequestLimiter = new RateLimiter({ interval: 60000 });
 
+// Server-selected scopes keep retries from consuming the receipt lookup budget.
+// Never use a caller-controlled URL or request ID as a new limiter namespace.
+const receiptLimiter = new RateLimiter({ interval: 60000 });
+
 export async function rateLimitByIp(
   request: NextRequest,
-  limit: number = 10
+  limit: number = 10,
+  scope: 'default' | 'receipt' = 'default'
 ): Promise<{ ok: boolean; headers?: Record<string, string> }> {
   const ip = getClientIP(request);
-  const result = freshBatchRequestLimiter.check(ip, limit);
+  const limiter = scope === 'receipt' ? receiptLimiter : freshBatchRequestLimiter;
+  const result = limiter.check(ip, limit);
 
   return {
     ok: result.success,

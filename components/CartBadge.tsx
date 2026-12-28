@@ -42,11 +42,7 @@ export default function CartBadge() {
   if (!mounted) {
     return (
       <Link
-        href="#"
-        onClick={(e) => {
-          e.preventDefault();
-          window.dispatchEvent(new Event('openCart'));
-        }}
+        href="/order-request"
         className="relative p-2 text-gray-700 hover:text-emerald-600 transition-colors"
         aria-label="Shopping cart"
       >
@@ -57,8 +53,9 @@ export default function CartBadge() {
 
   return (
     <Link
-      href="#"
+      href={count ? '/cart' : '/order-request'}
       onClick={(e) => {
+        if (!count) return;
         e.preventDefault();
         window.dispatchEvent(new Event('openCart'));
       }}

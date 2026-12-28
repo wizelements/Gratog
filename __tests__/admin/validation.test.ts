@@ -13,7 +13,7 @@ import {
   validateBody,
   ObjectIdSchema,
 } from '@/lib/validation';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 
 describe('Input Validation', () => {
   describe('ProductUpdateSchema', () => {

@@ -1,6 +1,6 @@
-import mongoose, { Document, Schema } from 'mongoose';
+import { records } from '@/lib/db/records.mjs';
 
-export interface IMarketSchedule extends Document {
+export interface IMarketSchedule {
   name: string;
   address: string;
   coordinates: {
@@ -22,29 +22,4 @@ export interface IMarketSchedule extends Document {
   updatedAt: Date;
 }
 
-const MarketScheduleSchema = new Schema<IMarketSchedule>({
-  name: { type: String, required: true },
-  address: { type: String, required: true },
-  coordinates: {
-    lat: { type: Number, required: true },
-    lng: { type: Number, required: true },
-  },
-  hours: {
-    open: { type: String, required: true },
-    close: { type: String, required: true },
-  },
-  days: [{ type: String, required: true }],
-  timezone: { type: String, default: 'America/New_York' },
-  contactPhone: { type: String },
-  parkingInfo: { type: String },
-  photoUrl: { type: String },
-  description: { type: String },
-  isActive: { type: Boolean, default: true },
-}, {
-  timestamps: true,
-});
-
-// Index for quick lookup by day
-MarketScheduleSchema.index({ days: 1, isActive: 1 });
-
-export default mongoose.models.MarketSchedule || mongoose.model<IMarketSchedule>('MarketSchedule', MarketScheduleSchema);
+export default records('marketschedules',{timezone:'America/New_York',isActive:true});

@@ -3,17 +3,18 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
-import { connectToDatabase } from '@/lib/db-optimized';
-import { sendEmail } from '@/lib/resend-email';
+import { requestDatabase, allowRequestNotifications } from '@/lib/commerce/request-database.mjs';
+import { ensureContactInbox, saveContactMessage, setContactNotification } from '@/lib/contact/turso-inbox.mjs';
+import { Resend } from 'resend';
+import { getFromAddress } from '@/lib/email-config';
 import { logger } from '@/lib/logger';
 import { CONTACT_EMAIL, SUPPORT_EMAIL } from '@/lib/site-config';
 
 /**
  * Contact form endpoint.
  *
- * Validates input, stores the message in `contact_messages`, and dispatches a
- * notification email through the same Resend pipeline as transactional
- * mail (so it is tracked in `email_sends`).
+ * Validates input, saves it in the Turso contact inbox, then attempts a
+ * notification. Provider acceptance is not a delivery receipt.
  *
  * NEVER fails silently: every code path returns a useful status. Soft errors
  * (DB write OK, notification email failed) still return success because the
@@ -21,10 +22,11 @@ import { CONTACT_EMAIL, SUPPORT_EMAIL } from '@/lib/site-config';
  */
 
 const ContactSchema = z.object({
-  name: z.string().min(1).max(120),
-  email: z.string().email().max(254),
+  name: z.string().trim().min(1).max(120),
+  email: z.string().trim().email().max(254),
   subject: z.string().max(200).optional().default(''),
-  message: z.string().min(1).max(5000),
+  message: z.string().trim().min(1).max(5000),
+  requestId: z.string().uuid().optional(),
   // Honey-pot
   website: z.string().optional(),
 });
@@ -101,7 +103,7 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
-  const { name, email, subject, message, website } = parsed.data;
+  const { name, email, subject, message, website, requestId } = parsed.data;
 
   // Honey-pot: bots fill this; humans never see the field.
   if (website && website.length > 0) {
@@ -116,27 +118,23 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const id = randomUUID();
-  const now = new Date();
+  const id = requestId || randomUUID();
 
+  let db: ReturnType<typeof requestDatabase>;
   try {
-    const { db } = await connectToDatabase();
-    await db.collection('contact_messages').insertOne({
-      id,
-      name,
-      email: email.toLowerCase(),
-      subject: subject || '',
-      message,
-      ip,
-      userAgent: request.headers.get('user-agent') || null,
-      status: 'new',
-      createdAt: now,
-      updatedAt: now,
+    db = requestDatabase();
+    await ensureContactInbox(db);
+    const result = await saveContactMessage(db, {
+      id, name, email: email.toLowerCase(), subject: subject || '', message, createdAt: Date.now(),
     });
+    if (!result.inserted) return NextResponse.json({ success: true, id, message: 'Your message is saved.' });
   } catch (err) {
+    if (err instanceof Error && err.message === 'CONTACT_REQUEST_CONFLICT') {
+      return NextResponse.json({ success: false, error: 'Message changed. Please try again.' }, { status: 409 });
+    }
     logger.error('Contact', 'Failed to persist contact message', {
       id,
-      error: err instanceof Error ? err.message : String(err),
+      code: 'CONTACT_SAVE_FAILED',
     });
     return NextResponse.json(
       { success: false, error: 'We could not save your message. Please try again.' },
@@ -145,24 +143,21 @@ export async function POST(request: NextRequest) {
   }
 
   // Best-effort notification to the support inbox. Failure here does NOT
-  // fail the request because the message is already captured in Mongo.
+  // fail the request because the message is already captured in the inbox.
+  let providerId: string | null = null;
   try {
-    await sendEmail({
-      to: SUPPORT_EMAIL || CONTACT_EMAIL,
-      subject: `[Contact] ${subject || 'New message'} — ${name}`,
-      html: notificationHtml({ id, name, email, subject, message }),
-      text: `Contact ref ${id}\nFrom: ${name} <${email}>\nSubject: ${subject || '(none)'}\n\n${message}`,
-      replyTo: email,
-      emailType: 'contact_form',
-      template: 'contact_notification',
-      metadata: { contactId: id },
-    });
-  } catch (err) {
-    logger.warn('Contact', 'Notification email failed (non-fatal)', {
-      id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+    if (allowRequestNotifications() && process.env.RESEND_API_KEY) {
+      const result = await new Resend(process.env.RESEND_API_KEY).emails.send({
+        from: getFromAddress('contact_form'), to: SUPPORT_EMAIL || CONTACT_EMAIL,
+        subject: 'New Taste of Gratitude contact message',
+        html: notificationHtml({ id, name, email, subject, message }),
+        text: `Contact ref ${id}\nFrom: ${name} <${email}>\nSubject: ${subject || '(none)'}\n\n${message}`,
+        replyTo: email,
+      });
+      if (!result.error && typeof result.data?.id === 'string') providerId = result.data.id;
+    }
+  } catch { /* The inbox remains the source of truth. */ }
+  await setContactNotification(db, id, providerId).catch(() => undefined);
 
   return NextResponse.json({
     success: true,

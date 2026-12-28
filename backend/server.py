@@ -1,6 +1,7 @@
 from fastapi import FastAPI, APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
+import json
+import libsql_client
 import os
 import logging
 from pathlib import Path
@@ -20,11 +21,8 @@ import secrets
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-db_name = os.environ.get('DB_NAME', 'ciphercast')
-client = AsyncIOMotorClient(mongo_url)
-db = client[db_name]
+# Separate tables keep message identities independent of commerce accounts.
+client = None
 
 # WebSocket connection manager
 class ConnectionManager:
@@ -110,37 +108,17 @@ async def register_device(body: DeviceRegister):
     if not is_valid_b64(body.identityPubKey, 200):
         raise HTTPException(status_code=400, detail="invalid_identity_pubkey")
     
-    # Upsert user
-    await db.users.update_one(
-        {"_id": body.userId},
-        {
-            "$setOnInsert": {
-                "_id": body.userId,
-                "handleHash": body.handleHash,
-                "createdAt": datetime.utcnow()
-            }
-        },
-        upsert=True
-    )
-    
-    # Upsert device
-    await db.devices.update_one(
-        {"_id": body.deviceId},
-        {
-            "$setOnInsert": {
-                "_id": body.deviceId,
-                "userId": body.userId,
-                "identityPubKey": body.identityPubKey,
-                "status": "active",
-                "createdAt": datetime.utcnow()
-            },
-            "$set": {
-                "lastSeenAt": datetime.utcnow()
-            }
-        },
-        upsert=True
-    )
-    
+    now = datetime.utcnow().isoformat()
+    await client.batch([
+        libsql_client.Statement(
+            "INSERT INTO kds_users VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+            [body.userId, body.handleHash, now]),
+        libsql_client.Statement(
+            "INSERT INTO kds_devices VALUES (?, ?, ?, 'active', ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen",
+            [body.deviceId, body.userId, body.identityPubKey, now, now]),
+    ])
+
     logging.info(f"kds: register device {body.deviceId}")
     return {"ok": True}
 
@@ -149,16 +127,15 @@ async def resolve_devices(handleHash: str):
     if not handleHash:
         raise HTTPException(status_code=400, detail="missing_handle_hash")
     
-    user = await db.users.find_one({"handleHash": handleHash})
-    if not user:
+    users = await client.execute("SELECT id FROM kds_users WHERE handle_hash=?", [handleHash])
+    if not users.rows:
         return {"devices": []}
-    
-    devices_cursor = db.devices.find(
-        {"userId": user["_id"], "status": "active"},
-        {"_id": 1, "identityPubKey": 1}
-    )
-    devices = await devices_cursor.to_list(length=100)
-    
+    user = {"_id": users.rows[0][0]}
+    rows = await client.execute(
+        "SELECT id, public_key FROM kds_devices WHERE user_id=? AND status='active' LIMIT 100",
+        [user["_id"]])
+    devices = [{"_id": row[0], "identityPubKey": row[1]} for row in rows.rows]
+
     return {
         "userId": user["_id"],
         "devices": devices
@@ -193,7 +170,9 @@ async def post_message(body: MessageCreate):
         "createdAt": datetime.utcnow()
     }
     
-    await db.messages.insert_one(doc)
+    doc["createdAt"] = doc["createdAt"].isoformat()
+    await client.execute("INSERT INTO kds_messages VALUES (?, ?, ?)",
+                         [msg_id, doc["createdAt"], json.dumps(doc)])
     
     # Broadcast to WebSocket clients
     await manager.broadcast({"type": "new_message", "id": msg_id})
@@ -204,25 +183,18 @@ async def post_message(body: MessageCreate):
 # Feed Route
 @api_router.get("/feed")
 async def get_feed(cursor: Optional[str] = None):
-    query = {}
+    before = None
     if cursor:
         try:
-            cursor_date = datetime.fromisoformat(cursor)
-            query["createdAt"] = {"$lt": cursor_date}
-        except:
-            pass
-    
-    messages_cursor = db.messages.find(
-        query,
-        {"_id": 1, "senderDeviceId": 1, "kind": 1, "ciphertext": 1, "nonce": 1, "envelopes": 1, "createdAt": 1}
-    ).sort("createdAt", -1).limit(50)
-    
-    items = await messages_cursor.to_list(length=50)
-    
-    next_cursor = None
-    if items:
-        next_cursor = items[-1]["createdAt"].isoformat()
-    
+            before = datetime.fromisoformat(cursor).isoformat()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="invalid_cursor")
+    rows = await client.execute(
+        "SELECT payload FROM kds_messages WHERE (? IS NULL OR created_at < ?) "
+        "ORDER BY created_at DESC LIMIT 50", [before, before])
+    items = [json.loads(row[0]) for row in rows.rows]
+    next_cursor = items[-1]["createdAt"] if items else None
+
     return {
         "items": items,
         "nextCursor": next_cursor
@@ -250,15 +222,21 @@ app.include_router(api_router)
 # Create indexes on startup
 @app.on_event("startup")
 async def create_indexes():
-    await db.users.create_index("handleHash", unique=True)
-    await db.devices.create_index("userId")
-    await db.devices.create_index("identityPubKey", unique=True)
-    await db.messages.create_index([("createdAt", -1)])
+    global client
+    client = libsql_client.create_client(
+        url=os.environ["TURSO_DATABASE_URL"], auth_token=os.environ["TURSO_AUTH_TOKEN"])
+    await client.batch([
+        "CREATE TABLE IF NOT EXISTS kds_users(id TEXT PRIMARY KEY, handle_hash TEXT UNIQUE, created_at TEXT)",
+        "CREATE TABLE IF NOT EXISTS kds_devices(id TEXT PRIMARY KEY, user_id TEXT, public_key TEXT UNIQUE, status TEXT, created_at TEXT, last_seen TEXT)",
+        "CREATE INDEX IF NOT EXISTS kds_devices_user ON kds_devices(user_id)",
+        "CREATE TABLE IF NOT EXISTS kds_messages(id TEXT PRIMARY KEY, created_at TEXT, payload TEXT)",
+        "CREATE INDEX IF NOT EXISTS kds_messages_time ON kds_messages(created_at DESC)",
+    ])
     logging.info("Database indexes created")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    client.close()
+    await client.close()
 
 # Configure logging
 logging.basicConfig(

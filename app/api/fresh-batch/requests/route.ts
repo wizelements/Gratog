@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     parsed = normalizeRequestInput(raw);
   } catch (error) {
     if (error instanceof ZodError) {
-      const fieldErrors = error.errors.map((e) => ({ path: e.path.join('.'), message: e.message }));
+      const fieldErrors = error.issues.map((e) => ({ path: e.path.join('.'), message: e.message }));
       logger.warn('FreshBatchRequest', 'Validation failed', { fieldErrors });
       return NextResponse.json(
         { success: false, error: 'Invalid request', fieldErrors },

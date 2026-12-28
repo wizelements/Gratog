@@ -49,8 +49,7 @@ async function diagnose() {
   const result = execQuiet('node scripts/diagnose-integration-tests.js 2>&1');
   
   const issues = {
-    mongoDown: result.includes('NOT accessible'),
-    missingEnv: result.includes('Missing 4 environment variables') || result.includes('MONGODB_URI') || result.includes('MONGO_URL'),
+    missingEnv: result.includes('Missing 4 environment variables') || result.includes("TURSO_DATABASE_URL"),
     squareMissing: result.includes('missing or incomplete'),
     testsFailing: false
   };
@@ -58,27 +57,10 @@ async function diagnose() {
   return issues;
 }
 
-async function fixMongoDB() {
-  log('Starting MongoDB...', 'fix');
-  execQuiet('docker rm mongo -f 2>/dev/null');
-  execQuiet('docker run -d --name mongo -p 27017:27017 mongo:6.0');
-  await sleep(3000);
-  
-  const check = execQuiet('mongosh --eval "db.adminCommand({ping: 1})" --quiet mongodb://localhost:27017 2>&1');
-  if (!check || check.includes('error')) {
-    log('MongoDB startup failed', 'error');
-    return false;
-  }
-  log('MongoDB started successfully', 'success');
-  return true;
-}
-
 async function fixEnvironment() {
   log('Setting environment variables...', 'fix');
   
   const envVars = {
-    MONGODB_URI: 'mongodb://localhost:27017/test_db',
-    MONGO_URL: 'mongodb://localhost:27017/test_db',
     JWT_SECRET: 'test-jwt-secret-key-for-local-dev-minimum-32-chars',
     NEXT_PUBLIC_BASE_URL: 'http://localhost:3000'
   };
@@ -109,7 +91,7 @@ async function fixTests() {
   log('Running integration tests...', 'check');
   console.log('');
   
-  const cmd = 'MONGODB_URI=mongodb://localhost:27017/test_db MONGO_URL=mongodb://localhost:27017/test_db timeout 300 yarn test:api 2>&1';
+  const cmd = 'timeout 300 yarn test:api 2>&1';
   const result = exec(cmd, false);
   
   console.log('');
@@ -149,7 +131,7 @@ async function main() {
     const issues = await diagnose();
     console.log('');
     
-    if (!issues.mongoDown && !issues.missingEnv && !issues.squareMissing) {
+    if (!issues.missingEnv && !issues.squareMissing) {
       log('All prerequisites met - running tests', 'success');
       const testsPassed = await fixTests();
       
@@ -166,15 +148,6 @@ async function main() {
     }
     
     // Fix issues in order
-    if (issues.mongoDown) {
-      const fixed = await fixMongoDB();
-      if (!fixed) {
-        log('Could not fix MongoDB', 'error');
-        attempt++;
-        await sleep(5000);
-        continue;
-      }
-    }
     
     if (issues.missingEnv) {
       await fixEnvironment();

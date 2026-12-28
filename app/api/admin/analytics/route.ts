@@ -44,7 +44,7 @@ export const GET = withAdminMiddleware(
     
     if (!validation.success) {
       return NextResponse.json(
-        { success: false, error: validation.error.errors.map(e => e.message).join('; ') },
+        { success: false, error: validation.error.issues.map(e => e.message).join('; ') },
         { status: 400 }
       );
     }

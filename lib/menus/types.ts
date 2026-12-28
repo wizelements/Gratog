@@ -4,7 +4,7 @@
  */
 
 export interface MenuDocument {
-  _id: import('mongodb').ObjectId;
+  _id: string;
   title: string;
   description?: string;
   imageUrl: string;

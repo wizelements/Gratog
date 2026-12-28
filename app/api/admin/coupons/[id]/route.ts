@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
  */
 
 import { NextResponse } from 'next/server';
-import { ObjectId } from 'mongodb';
+import { RecordId as ObjectId } from '@/lib/db/turso-store.mjs';
 import { connectToDatabase } from '@/lib/db-optimized';
 import { PERMISSIONS } from '@/lib/security';
 import { withAdminMiddlewareWithContext, AuthenticatedRequest } from '@/lib/middleware/admin';
@@ -109,7 +109,7 @@ export const PATCH = withAdminMiddlewareWithContext(
       const validation = CouponUpdateSchema.safeParse(body);
       
       if (!validation.success) {
-        const errorMessage = validation.error.errors.map(e => e.message).join('; ');
+        const errorMessage = validation.error.issues.map(e => e.message).join('; ');
         return NextResponse.json(
           { success: false, error: errorMessage },
           { status: 400 }

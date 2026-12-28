@@ -5,7 +5,6 @@ name: Smoke Tests
 # - SQUARE_ACCESS_TOKEN
 # - SQUARE_APPLICATION_ID  
 # - SQUARE_LOCATION_ID
-# - MONGODB_URI
 # - RESEND_API_KEY
 
 on:
@@ -19,25 +18,16 @@ jobs:
   smoke-tests:
     name: Critical Path Smoke Tests
     runs-on: ubuntu-latest
+    env:
+      TOG_DISPOSABLE_REQUEST_DB: /tmp/requests.db
     
-    services:
-      mongodb:
-        image: mongo:6.0
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --eval 'db.adminCommand({ping: 1})'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - uses: actions/checkout@v4
       
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm install
@@ -48,8 +38,6 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          MONGODB_URI: mongodb://localhost:27017/smoke_test_db
-          MONGO_URL: mongodb://localhost:27017/smoke_test_db
           JWT_SECRET: smoke-test-jwt-secret
           ADMIN_JWT_SECRET: smoke-test-admin-jwt-secret
           NEXT_PUBLIC_BASE_URL: http://localhost:3000
@@ -61,8 +49,6 @@ jobs:
           echo $! > server.pid
         env:
           PORT: 3000
-          MONGODB_URI: mongodb://localhost:27017/smoke_test_db
-          MONGO_URL: mongodb://localhost:27017/smoke_test_db
           JWT_SECRET: smoke-test-jwt-secret
           ADMIN_JWT_SECRET: smoke-test-admin-jwt-secret
           ADMIN_API_KEY: smoke-test-api-key
@@ -104,20 +90,16 @@ jobs:
   api-smoke-tests:
     name: API Smoke Tests
     runs-on: ubuntu-latest
+    env:
+      TOG_DISPOSABLE_REQUEST_DB: /tmp/requests.db
     
-    services:
-      mongodb:
-        image: mongo:6.0
-        ports:
-          - 27017:27017
-
     steps:
       - uses: actions/checkout@v4
       
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm install
@@ -125,8 +107,6 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          MONGODB_URI: mongodb://localhost:27017/api_smoke_db
-          MONGO_URL: mongodb://localhost:27017/api_smoke_db
           JWT_SECRET: api-smoke-jwt
           ADMIN_JWT_SECRET: api-smoke-admin-jwt
           NEXT_PUBLIC_BASE_URL: http://localhost:3000
@@ -138,8 +118,6 @@ jobs:
           sleep 15
         env:
           PORT: 3000
-          MONGODB_URI: mongodb://localhost:27017/api_smoke_db
-          MONGO_URL: mongodb://localhost:27017/api_smoke_db
           JWT_SECRET: api-smoke-jwt
           ADMIN_JWT_SECRET: api-smoke-admin-jwt
           ADMIN_API_KEY: api-smoke-key

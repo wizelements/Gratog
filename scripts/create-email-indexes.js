@@ -3,22 +3,11 @@
  * Run with: node scripts/create-email-indexes.js
  */
 
-import { MongoClient } from 'mongodb';
-
-const MONGO_URL = process.env.MONGODB_URI || process.env.MONGO_URL;
-const DB_NAME = process.env.DB_NAME || 'taste_of_gratitude';
 
 async function createIndexes() {
-  if (!MONGO_URL) {
-    console.error('❌ MONGODB_URI or MONGO_URL not set');
-    process.exit(1);
-  }
-
-  const client = new MongoClient(MONGO_URL);
+  const {db,client} = (await import("./open-turso.mjs")).openTurso();
   
   try {
-    await client.connect();
-    const db = client.db(DB_NAME);
     
     console.log('📊 Creating email system indexes...\n');
 

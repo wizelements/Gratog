@@ -31,58 +31,9 @@ export const metadata = {
   },
 };
 
-/**
- * 🚀 Gratog Homepage - Static with ISR
- * 
- * CHANGELOG:
- * - 2026-05-14: Migrated to static generation with ISR
- * - Removed unstable_noStore() 
- * - Mobile detection moved to client component
- */
-
-import { getStorefrontCatalogSnapshot } from '@/lib/storefront-products';
-import { logger } from '@/lib/logger';
-import { buildHomepageFaqSchema, buildHomepageOrganizationSchema } from '@/seo/schemas';
+import { buildHomepageOrganizationSchema } from '@/seo/schemas';
 import HomePageClient from '@/components/home/HomePageClient';
 
-async function getHomepageCatalogData() {
-  const snapshot = await getStorefrontCatalogSnapshot({});
-
-  if (snapshot.isFallback) {
-    logger.warn('HomePage', 'Homepage is using demo fallback products for initial render', {
-      source: snapshot.source
-    });
-  }
-
-  // 🎯 FILTER: Show all products that aren't explicitly unavailable
-  const availableProducts = snapshot.products.filter(product => {
-    if (product.available === false) return false;
-    if (product.purchaseStatus === 'sold_out') return false;
-    if (product.availability === 'sold_out') return false;
-    if (product.squareEcomAvailable === false) return false;
-    
-    return true;
-  });
-
-  return {
-    featuredProducts: availableProducts
-  };
-}
-
-
-
-export default async function HomePage() {
-  // Fetch data in parallel with caching
-  const { featuredProducts } = await getHomepageCatalogData();
-
-  const organizationSchema = buildHomepageOrganizationSchema();
-  const faqSchema = buildHomepageFaqSchema();
-
-  return (
-    <HomePageClient
-      initialFeaturedProducts={featuredProducts}
-      organizationSchema={organizationSchema}
-      faqSchema={faqSchema}
-    />
-  );
+export default function HomePage() {
+  return <HomePageClient organizationSchema={buildHomepageOrganizationSchema()} />;
 }

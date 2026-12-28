@@ -1,20 +1,14 @@
 #!/usr/bin/env node
 
-import { MongoClient } from 'mongodb';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: '.env.local' });
 
-const MONGO_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/gratog';
 
 async function verifyProducts() {
-  const client = new MongoClient(MONGO_URI);
+  const {db,client} = (await import("./open-turso.mjs")).openTurso();
 
   try {
-    await client.connect();
-    console.log('✓ Connected to MongoDB\n');
-
-    const db = client.db();
     const collection = db.collection('unified_products');
 
     // Count total products

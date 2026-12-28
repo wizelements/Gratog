@@ -16,7 +16,7 @@ describe('production health/readiness contract', () => {
     expect(response.status).toBe(200);
     expect(result.status).toBe('healthy');
     expect(result.checks.database).toBe(true);
-    expect(result.checks.databaseProvider).toBe('mongodb');
+    expect(result.checks.databaseProvider).toBe('turso');
     expect(ping).toHaveBeenCalledWith({ ping: 1 });
   });
 
