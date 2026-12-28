@@ -40,13 +40,8 @@ async function go(page,path) {
 // Move only that read-only debug panel into normal flow. Keep real navigation,
 // cookie prompts, submission controls and all Playwright actionability checks.
 async function position(page,target) {
-  const panel=page.getByRole('heading',{name:'PWA Status',exact:true});
-  // The panel mounts after hydration. A count taken at load can miss it.
-  await panel.evaluate(el=>{
-    const debug=el.parentElement;
-    if(debug?.classList.contains('z-[9999]') && !debug.querySelector('button,input,a'))
-      debug.style.position='static';
-  });
+  // The optional diagnostics panel may mount late or be absent in CI.
+  await page.addStyleTag({content:'[data-pwa-diagnostics] { position: static !important; }'});
   await target.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
 }
 async function submit(page,button,path) {
